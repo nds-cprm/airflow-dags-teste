@@ -3,7 +3,6 @@ import logging
 from airflow.datasets import Dataset, DatasetAlias
 from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException #, AirflowSkipException
-from airflow.models import Variable
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 # from airflow.providers.smtp.operators.smtp import EmailOperator
 from pathlib import Path
@@ -11,6 +10,9 @@ import yaml
 
 from sgb.common.defaults import default_args
 from sgb.common.providers.oracle.engine import get_oracle_engine
+from sgb.common.settings import (
+    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name, get_dgm_connection
+)
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 
 
@@ -71,7 +73,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
 
             from sgb.common.sqlalchemy.sde import STGeometry, SDETable
 
-            conn_name = Variable.get("GEOSGB_GEOBANK_CONNECTION", default_var="geobank_prod")
+            conn_name = get_geobank_connection()
 
             # SQLAlchemy 1.4 não suporta oracle+oracledb: o ajuste de compatibilidade fica em get_oracle_engine
             src_engine = get_oracle_engine(conn_name)
@@ -92,9 +94,8 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             src_geom_col = src_table.geometry_columns[0] # Vai pegar a primeira
 
             # Oracle para geopandas
-            dst_pk_name = Variable.get("GEOSGB_FEATURE_ID_FIELD_NAME", default_var="fid")
-            dst_geom_name = Variable.get("GEOSGB_GEOMETRY_FIELD_NAME", default_var="geometry")
-            chunksize = Variable.get("GEOSGB_READ_CHUNKSIZE", default_var="20000")
+            dst_pk_name = get_feature_id_field_name()
+            dst_geom_name = get_geometry_field_name()
 
             with src_engine.connect() as conn:
                 logging.info("Carregando dados do Oracle em GeoDataFrame...")
@@ -104,7 +105,6 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
                         conn,
                         geom_col=src_geom_col.name,
                         crs=src_geom_col.type.srid,
-                        # chunksize=int(chunksize)
                     )
                     .rename_geometry(dst_geom_name)
                     .rename(columns={src_pk_col: dst_pk_name})
@@ -163,7 +163,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             
             # checar projeção do dado de origem
             src_crs = geodata[geom_col].crs
-            dst_crs = CRS.from_epsg(int(Variable.get("GEOSGB_DEFAULT_SRID", default_var="4674")))
+            dst_crs = CRS.from_epsg(get_default_srid())
             crs_is_different = src_crs != dst_crs
             
             logging.info("SRID de origem: %s", src_crs.to_epsg())
@@ -230,7 +230,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             
             # Tratamento de CRS
             if crs_is_different:            
-                epsg = int(Variable.get("GEOSGB_DEFAULT_SRID", default_var="4674"))
+                epsg = get_default_srid()
                 logging.warning("Reprojetando o dataset para o CRS %s.", epsg) 
                 geodata.to_crs(epsg=epsg, inplace=True)
             
@@ -279,7 +279,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             geodata = gpd.read_file(ensure_file_exists(dataset), driver="GPKG", layer="valid")
 
             # postgres
-            conn_name = Variable.get("GEOSGB_GOLD_CONNECTION", default_var="geosgb_gold")
+            conn_name = get_dgm_connection()
             hook = PostgresHook(postgres_conn_id=conn_name)
             conn = hook.get_connection(conn_name)
 

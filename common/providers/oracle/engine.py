@@ -1,7 +1,7 @@
 import logging
 import threading
 
-from airflow.models import Variable
+from sgb.common.settings import get_oracle_thick_mode
 
 
 log = logging.getLogger("airflow.task")
@@ -13,14 +13,14 @@ _client_initialized = False
 def init_oracle_client_once() -> bool:
     """Liga o modo "thick" do oracledb (usa o Oracle Instant Client), uma única vez por processo.
 
-    Controlado pela Variable GEOSGB_ORACLE_THICK_MODE (padrão "true"). Com "false", mantém o modo "thin".
+    Controlado por GEOSGB_ORACLE_THICK_MODE (ver sgb.common.settings). Com "false", mantém o modo "thin".
     Retorna True se o modo thick está ativo.
     """
     global _client_initialized
 
     import oracledb
 
-    if Variable.get("GEOSGB_ORACLE_THICK_MODE", default_var="true").lower() not in ("true", "1", "yes", "sim"):
+    if not get_oracle_thick_mode():
         log.info("Oracle em modo thin (GEOSGB_ORACLE_THICK_MODE desligado)")
         return False
 

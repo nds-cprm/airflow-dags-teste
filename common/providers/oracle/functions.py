@@ -2,10 +2,10 @@
 import logging
 import oracledb
 
-from airflow.models import Variable
 from pathlib import Path
 
 from sgb.common.providers.oracle.hooks import GeoPandasOracleHook
+from sgb.common.settings import get_geobank_connection
 from sgb.common.medallion import get_bronze_out_dir #, get_silver_out_dir 
 
 
@@ -15,7 +15,7 @@ logger = logging.getLogger("airflow.task")
 def _get_oracle_hook(**kwargs) -> GeoPandasOracleHook:
     """
     """
-    conn_id = Variable.get("GEOSGB_GEOBANK_CONNECTION", "oracle_default")
+    conn_id = get_geobank_connection()
     hook = GeoPandasOracleHook(oracle_conn_id=conn_id)
 
     # Oracle defaults

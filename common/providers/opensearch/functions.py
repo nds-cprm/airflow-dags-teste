@@ -5,7 +5,7 @@ import shapely.geometry
 
 from airflow.providers.opensearch.hooks.opensearch import OpenSearchHook
 from airflow.exceptions import AirflowException
-from airflow.models import Variable
+from sgb.common.settings import get_opensearch_connection
 from datetime import datetime
 from pathlib import Path
 from opensearchpy.helpers import bulk
@@ -18,7 +18,7 @@ logger = logging.getLogger("airflow.task")
 
 # Função auxiliar para instanciar o cliente OpenSearch otimizado
 def _get_opensearch_client(log_query=True):
-    conn_id = Variable.get("GEOSGB_OPENSEARCH_CONNECTION", "opensearch_default")
+    conn_id = get_opensearch_connection()
     os_hook = OpenSearchHook(open_search_conn_id=conn_id, log_query=log_query)
     return os_hook.client
 

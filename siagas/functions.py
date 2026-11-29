@@ -2,10 +2,10 @@ import geopandas as gpd
 import logging
 import hashlib
 
-from airflow.models import Variable
 from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
 
+from sgb.common.settings import get_siagas_connection
 from sgb.common.medallion import get_bronze_out_dir, get_silver_out_dir
 
 
@@ -16,7 +16,7 @@ BASE = Path(__file__).parent
 
 # Função auxiliar para instanciar hook do SQLServer
 def _get_mssql_hook():
-    conn_id = Variable.get("GEOSGB_SIAGAS_CONNECTION", "siagas_default")
+    conn_id = get_siagas_connection()
     hook = MsSqlHook(mssql_conn_id=conn_id)
 
     return hook

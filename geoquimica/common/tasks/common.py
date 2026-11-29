@@ -1,10 +1,10 @@
 import logging
 
 from airflow.decorators import task
-from airflow.models import Variable
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
+from sgb.common.settings import get_geoquimica_src_connection
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common.utils import export_parquet
 from sgb.common.providers.postgres.functions import get_postgres_table_colums
@@ -17,7 +17,7 @@ log = logging.getLogger("airflow.task")
 @task(multiple_outputs=True)
 def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
     # Leitura do banco
-    conn_name = Variable.get("GEOQUIMICA_SRC_DATABASE", default_var=etl.source.connectionName)
+    conn_name = get_geoquimica_src_connection(etl.source.connectionName)
     hook = PostgresHook(postgres_conn_id=conn_name)
 
     # src table

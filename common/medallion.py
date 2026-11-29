@@ -1,12 +1,7 @@
 from pathlib import Path
-from airflow.models import Variable
 from datetime import datetime
 
-
-def get_temp_dir() -> Path:
-    """Raiz dos arquivos temporários. Lida em tempo de execução (e não na importação do módulo),
-    para não consultar o banco do Airflow a cada parse das DAGs."""
-    return Path(Variable.get("GEOSGB_TEMP_DIR", "/tmp/geosgb"))
+from sgb.common.settings import get_temp_dir
 
 
 def ensure_file_exists(path) -> Path:

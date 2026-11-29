@@ -1,0 +1,94 @@
+"""Configurações do sgb vindas de Airflow Variables, num único lugar.
+
+Convenção de nomes (<PREFIXO>_<ASSUNTO>[_CONNECTION]):
+- GEOSGB_*     : comum a todos os pacotes (diretório temporário, SRID, nomes de colunas, Oracle, destinos DGM e DHT).
+- GEOBANK_*    : específico do Geobank.
+- GEOQUIMICA_* : específico da geoquímica.
+- SIAGAS_*     : específico do Siagas.
+Variables terminadas em _CONNECTION guardam o *nome* de uma Connection do Airflow.
+
+As Variables são lidas em tempo de execução (dentro das tasks), nunca na importação do módulo, para não consultar
+o banco do Airflow a cada parse das DAGs. Todas são opcionais: sem a Variable vale o padrão.
+"""
+from pathlib import Path
+from typing import Optional
+
+from airflow.models import Variable
+
+
+def _get(name: str, default: str) -> str:
+    """Lê uma Variable que sempre tem valor (há padrão)."""
+    return Variable.get(name, default_var=default)
+
+
+def _get_optional(name: str, default: Optional[str] = None) -> Optional[str]:
+    """Lê uma Variable que pode não ter valor (o padrão é opcional)."""
+    return Variable.get(name, default_var=default)
+
+
+# --- Comum (GEOSGB_) ---
+
+def get_temp_dir() -> Path:
+    """GEOSGB_TEMP_DIR: raiz dos arquivos intermediários (bronze/silver)."""
+    return Path(_get("GEOSGB_TEMP_DIR", "/tmp/geosgb"))
+
+
+def get_default_srid() -> int:
+    """GEOSGB_DEFAULT_SRID: SRID de destino (padrão 4674, SIRGAS 2000)."""
+    return int(_get("GEOSGB_DEFAULT_SRID", "4674"))
+
+
+def get_feature_id_field_name() -> str:
+    """GEOSGB_FEATURE_ID_FIELD_NAME: nome da coluna de identificador no destino."""
+    return _get("GEOSGB_FEATURE_ID_FIELD_NAME", "fid")
+
+
+def get_geometry_field_name() -> str:
+    """GEOSGB_GEOMETRY_FIELD_NAME: nome da coluna de geometria no destino."""
+    return _get("GEOSGB_GEOMETRY_FIELD_NAME", "geometry")
+
+
+def get_oracle_thick_mode() -> bool:
+    """GEOSGB_ORACLE_THICK_MODE: True usa o Oracle Instant Client (thick); False usa o modo thin."""
+    return _get("GEOSGB_ORACLE_THICK_MODE", "true").strip().lower() in ("true", "1", "yes", "sim")
+
+
+def get_dgm_connection() -> str:
+    """GEOSGB_DGM_CONNECTION: Connection Postgres de destino (DGM)."""
+    return _get("GEOSGB_DGM_CONNECTION", "geosgb_dgm_homolog")
+
+
+def get_dht_connection() -> str:
+    """GEOSGB_DHT_CONNECTION: Connection Postgres de destino (DHT)."""
+    return _get("GEOSGB_DHT_CONNECTION", "geosgb_dht_homolog")
+
+
+def get_opensearch_connection() -> str:
+    """GEOSGB_OPENSEARCH_CONNECTION: Connection do OpenSearch."""
+    return _get("GEOSGB_OPENSEARCH_CONNECTION", "opensearch_default")
+
+
+# --- Geobank (GEOBANK_) ---
+
+def get_geobank_connection() -> str:
+    """GEOBANK_CONNECTION: Connection Oracle de origem do Geobank."""
+    return _get("GEOBANK_CONNECTION", "geobank_prod")
+
+
+# --- Geoquímica (GEOQUIMICA_) ---
+
+def get_geoquimica_src_connection(default: Optional[str] = None) -> Optional[str]:
+    """GEOQUIMICA_SRC_CONNECTION: sobrescreve a Connection de origem definida no YAML (source.connectionName)."""
+    return _get_optional("GEOQUIMICA_SRC_CONNECTION", default)
+
+
+def get_geoquimica_dst_connection(default: Optional[str] = None) -> Optional[str]:
+    """GEOQUIMICA_DST_CONNECTION: sobrescreve a Connection de destino definida no YAML (destination.connectionName)."""
+    return _get_optional("GEOQUIMICA_DST_CONNECTION", default)
+
+
+# --- Siagas (SIAGAS_) ---
+
+def get_siagas_connection() -> str:
+    """SIAGAS_CONNECTION: Connection SQL Server de origem do Siagas."""
+    return _get("SIAGAS_CONNECTION", "siagas_default")

@@ -123,12 +123,14 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
             #     survey_df.loc[date_invalid_idx].to_parquet(out_date_invalid_file, index=True)
             
             survey_df[ts_col.name] = data_analise_ser
-            
-        del data_analise_ser
     
     # ObjectID tem que ser único e não pode ter geometria nula ou vazia
     assert survey_df.index.is_unique, f"ObjectID precisa ser único: {survey_df[survey_df.index.duplicated()].index.tolist()}"
-    assert not (survey_df.geometry.isna().all() and survey_df.geometry.is_empty.all()), "A tabela não pode ter geometria nula ou vazia"
+    invalid_geometry = survey_df.geometry.isna() | survey_df.geometry.is_empty
+    assert not invalid_geometry.any(), (
+        f"A tabela não pode ter geometria nula ou vazia: {invalid_geometry.sum()} registros, "
+        f"ex.: {survey_df[invalid_geometry].index[:10].tolist()}"
+    )
 
     return export_parquet(
         survey_df, 

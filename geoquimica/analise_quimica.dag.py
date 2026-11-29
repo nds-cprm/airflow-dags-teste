@@ -5,6 +5,7 @@ import logging
 from airflow.decorators import dag
 # from airflow.exceptions import AirflowFailException, AirflowSkipException
 # from airflow.providers.smtp.operators.smtp import EmailOperator
+from itertools import chain
 from pathlib import Path
 
 from sgb.common.defaults import default_args
@@ -16,10 +17,10 @@ from sgb.geoquimica.common.tasks.analise_quimica import sanitize_assay_dataset
 
 log = logging.getLogger("airflow.task")
 
-etl_conf_dir = Path(__file__).parent
+dgm_conf = Path(__file__).parent.glob('inputs/dgm/analise_quimica_*.yaml')
+dht_conf = Path(__file__).parent.glob('inputs/dht/analise_quimica_*.yaml')
 
-
-for file_path in etl_conf_dir.glob('analise_quimica_*.yaml'):
+for file_path in chain(dgm_conf, dht_conf):
     etl_conf = GeoquimicaETLConfig.from_yaml(file_path)
 
     @dag(

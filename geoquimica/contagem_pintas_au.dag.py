@@ -14,7 +14,7 @@ from sgb.geoquimica.common.tasks.load import write_postgres
 
 log = logging.getLogger("airflow.task")
 
-etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("contagem_pintas_au.yaml"))
+etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("inputs/dgm/contagem_pintas_au.yaml"))
 
 
 @dag(

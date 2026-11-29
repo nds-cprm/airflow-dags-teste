@@ -21,14 +21,16 @@ log = logging.getLogger("airflow.task")
 def destination_params(etl_conf: GeoquimicaETLConfig) -> dict:
     """Param de disparo manual para escolher a Connection de destino.
 
-    O padrão é a Connection padrão do banco em destination.to (Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION),
-    lida no parse da DAG. Disparos sem o parâmetro (agendados) usam esse padrão.
+    O padrão, calculado no parse da DAG, é destination.connectionName do YAML, se informado; senão, a Connection padrão
+    do banco em destination.to (Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION).
+    Disparos sem o parâmetro (agendados) usam esse padrão.
+    Precisa ser chamada ANTES de connectionName receber o template DESTINATION_CONNECTION.
     """
     destination = etl_conf.destination
 
     return {
         "destination_connection": Param(
-            default=destination.get_default_connection(),
+            default=destination.get_connection_name(),
             type="string",
             minLength=1,
             title="Connection de destino",
@@ -43,6 +45,10 @@ DESTINATION_CONNECTION = "{{ params.destination_connection }}"
 # O banco de destino de cada DAG vem de destination.to no YAML ("dgm" ou "dht")
 for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.yaml')):
     etl_conf = GeoquimicaETLConfig.from_yaml(file_path)
+
+    # Primeiro o param (padrão: connectionName do YAML ou Variable do banco); depois o template que o lê na execução.
+    # Precedência na execução: valor do disparo > connectionName do YAML > Variable do banco
+    dag_params = destination_params(etl_conf)
     etl_conf.destination.connectionName = DESTINATION_CONNECTION
 
     @dag(
@@ -51,7 +57,7 @@ for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.y
         description=etl_conf.description,
         tags=etl_conf.tags,
         default_args=default_args,
-        params=destination_params(etl_conf),
+        params=dag_params,
         **etl_conf.dagArgs
     )
     def analise_quimica_etl():

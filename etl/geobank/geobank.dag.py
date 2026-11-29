@@ -249,7 +249,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
                 else:
                     logging.warning(
-                        "A auto-correção está desativada",
+                        "A auto-correção está desativada (auto_repair_geometry=%s): as geometrias inválidas serão gravadas como estão",
                         auto_repair_geometry
                     )            
             

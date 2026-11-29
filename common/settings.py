@@ -48,6 +48,25 @@ def get_geometry_field_name() -> str:
     return _get("GEOSGB_GEOMETRY_FIELD_NAME", "geometry")
 
 
+def get_read_chunksize() -> Optional[int]:
+    """GEOSGB_READ_CHUNKSIZE: vazia (padrão) lê cada tabela de origem de uma vez; um inteiro > 0 lê em blocos desse
+    número de linhas, com cursor no servidor (ver sgb.common.providers.sql.functions.read_sql_in_chunks)."""
+    value = (_get("GEOSGB_READ_CHUNKSIZE", "") or "").strip()
+
+    if not value:
+        return None
+
+    try:
+        chunksize = int(value)
+    except ValueError:
+        raise ValueError(f"GEOSGB_READ_CHUNKSIZE deve ser vazia ou um inteiro positivo, recebido: {value!r}")
+
+    if chunksize <= 0:
+        raise ValueError(f"GEOSGB_READ_CHUNKSIZE deve ser vazia ou um inteiro positivo, recebido: {chunksize}")
+
+    return chunksize
+
+
 def get_oracle_thick_mode() -> bool:
     """GEOSGB_ORACLE_THICK_MODE: True usa o Oracle Instant Client (thick); False usa o modo thin."""
     return _get("GEOSGB_ORACLE_THICK_MODE", "true").strip().lower() in ("true", "1", "yes", "sim")

@@ -11,8 +11,10 @@ import yaml
 from sgb.common.defaults import default_args
 from sgb.common.providers.oracle.engine import get_oracle_engine
 from sgb.common.settings import (
-    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name, get_dgm_connection
+    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name, get_dgm_connection,
+    get_read_chunksize,
 )
+from sgb.common.providers.sql.functions import read_sql_in_chunks
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 
 
@@ -97,15 +99,21 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             dst_pk_name = get_feature_id_field_name()
             dst_geom_name = get_geometry_field_name()
 
+            read_kwargs = {"geom_col": src_geom_col.name, "crs": src_geom_col.type.srid}
+            chunksize = get_read_chunksize()
+
             with src_engine.connect() as conn:
                 logging.info("Carregando dados do Oracle em GeoDataFrame...")
+
+                if chunksize:
+                    logging.info("Leitura em blocos de %s linhas (GEOSGB_READ_CHUNKSIZE)", chunksize)
+                    geodata = read_sql_in_chunks(gpd.read_postgis, str(src_table.select()), conn, chunksize, **read_kwargs)
+
+                else:
+                    geodata = gpd.read_postgis(str(src_table.select()), conn, **read_kwargs)
+
                 geodata = (
-                    gpd.read_postgis(
-                        str(src_table.select()), 
-                        conn,
-                        geom_col=src_geom_col.name,
-                        crs=src_geom_col.type.srid,
-                    )
+                    geodata
                     .rename_geometry(dst_geom_name)
                     .rename(columns={src_pk_col: dst_pk_name})
                     .set_index(dst_pk_name)

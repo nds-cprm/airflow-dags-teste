@@ -1,11 +1,13 @@
 import geopandas as gpd
+import pandas as pd
 import logging
 import hashlib
 
 from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
 
-from sgb.common.settings import get_siagas_connection
+from sgb.common.providers.sql.functions import read_sql_in_chunks
+from sgb.common.settings import get_read_chunksize, get_siagas_connection
 from sgb.common.medallion import get_bronze_out_dir, get_silver_out_dir
 
 
@@ -51,8 +53,20 @@ def extract_data_from_siagas(**kwargs):
         "tipo_situacao", "uso_agua", "aquifero", "status_rimas"
     ]
     
+    dtype = {col: "category" for col in category_columns}
+    chunksize = get_read_chunksize()
+
+    if chunksize:
+        logger.info("Leitura em blocos de %s linhas (GEOSGB_READ_CHUNKSIZE)", chunksize)
+
+        with hook.get_sqlalchemy_engine().connect() as conn:
+            data = read_sql_in_chunks(pd.read_sql, sql_query, conn, chunksize, dtype=dtype)
+
+    else:
+        data = hook.get_pandas_df(sql_query, dtype=dtype)
+
     geodata = (
-        hook.get_pandas_df(sql_query, dtype={col: "category" for col in category_columns})
+        data
             .rename(lambda val: val.lower(), axis="columns") # Forçar para minúsculas
             .set_index("idt_ponto")                          # TODO: VER QUESTão do nome do FID
     )

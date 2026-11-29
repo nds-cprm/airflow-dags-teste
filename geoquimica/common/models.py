@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Optional, Sequence, Union, get_args
 from warnings import warn
 
-from sgb.common.settings import get_dgm_connection, get_dht_connection
+from sgb.common.settings import get_dgm_connection, get_dht_connection, get_read_chunksize, parse_chunksize
 
 
 # Bancos de destino aceitos em destination.to
@@ -24,6 +24,9 @@ class TimestampColumn:
 
 @dataclass(kw_only=True)
 class SourceETL:
+    # chunksize pode virar o template "{{ params.read_chunksize }}" (definido pela DAG), renderizado pelo Airflow
+    template_fields = ("chunksize",)
+
     schema: str
     table: str
     geometryColumn: Coordinates
@@ -31,6 +34,18 @@ class SourceETL:
     connectionName: Optional[str] = None
     timestampColumn: Sequence[TimestampColumn] = ()
     weightColumns: Optional[Sequence[str]] = ()
+    chunksize: Optional[int] = None  # linhas por bloco na leitura da origem; vazio = lê de uma vez
+
+    def __post_init__(self):
+        parse_chunksize(self.chunksize, "etl.source.chunksize")  # valida o valor do YAML
+
+    def get_chunksize(self) -> Optional[int]:
+        """Tamanho dos blocos de leitura: chunksize (já renderizado, se for template) ou, se não definido,
+        a Variable GEOSGB_READ_CHUNKSIZE. None = lê a tabela de uma vez."""
+        if self.chunksize is None:
+            return get_read_chunksize()
+
+        return parse_chunksize(self.chunksize, "etl.source.chunksize")
 
 @dataclass(kw_only=True)
 class SurveyTable:
@@ -96,8 +111,8 @@ class GeoquimicaETLConfig:
     """
     _summary_
     """
-    # Permite ao Airflow renderizar os templates de destination (ver DestinationETL)
-    template_fields = ("destination",)
+    # Permite ao Airflow renderizar os templates de source e destination (ver SourceETL e DestinationETL)
+    template_fields = ("source", "destination")
 
     name: str
     schedule: Optional[str] = None

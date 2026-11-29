@@ -15,6 +15,7 @@ etl:
     schema: "degeo"
     table: "solo_resultados_analiticos"
     primaryKeyColumn: "objectid"
+    # chunksize: 50000  # linhas por bloco na leitura da origem (vazio: lê de uma vez)
     geometryColumn:
       xColumn: "longitude"
       yColumn: "latitude"

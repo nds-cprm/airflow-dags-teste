@@ -11,6 +11,7 @@ from airflow.operators.python import PythonOperator
 # )
 # from sgb.common.opensearch.templates import INDEX_BODY_TEMPLATE
 
+from sgb.common.params import READ_CHUNKSIZE_TEMPLATE, read_chunksize_params
 from sgb.siagas.functions import extract_data_from_siagas
 
 # ALIAS_NAME = "litoestratigrafia_1m" 
@@ -23,9 +24,12 @@ with DAG(
     start_date=datetime(2026, 10, 15),
     schedule=None, # "@daily",
     catchup=False,
-    tags=["siagas", "sqlserver"]
+    tags=["siagas", "sqlserver"],
+    # Sem YAML: o padrão do param é a Variable GEOSGB_READ_CHUNKSIZE (lida no parse)
+    params=read_chunksize_params(),
 ) as dag:
     task_extract_from_siagas = PythonOperator(
         task_id="extract_from_siagas",
-        python_callable=extract_data_from_siagas
+        python_callable=extract_data_from_siagas,
+        op_kwargs={"chunksize": READ_CHUNKSIZE_TEMPLATE},
     )

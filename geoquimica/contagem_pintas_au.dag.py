@@ -6,6 +6,7 @@ from airflow.decorators import dag
 from pathlib import Path
 
 from sgb.common.defaults import default_args
+from sgb.common.params import READ_CHUNKSIZE_TEMPLATE, read_chunksize_params
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
 from sgb.geoquimica.common.tasks.common import extract_bronze_table, sanitize_survey_dataset
 from sgb.geoquimica.common.tasks.contagem_pintas_au import sanitize_assay_dataset
@@ -16,6 +17,10 @@ log = logging.getLogger("airflow.task")
 
 etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("inputs/dgm/contagem_pintas_au.yaml"))
 
+# Primeiro o param (padrão: chunksize do YAML ou Variable); depois o template que o lê na execução
+dag_params = read_chunksize_params(etl_conf.source.chunksize)
+etl_conf.source.chunksize = READ_CHUNKSIZE_TEMPLATE
+
 
 @dag(
     dag_id=etl_conf.name,
@@ -23,6 +28,7 @@ etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("inputs/
     description=etl_conf.description,
     tags=etl_conf.tags,
     default_args=default_args,
+    params=dag_params,
     **etl_conf.dagArgs
 )
 def contagem_de_pintas_au_etl():

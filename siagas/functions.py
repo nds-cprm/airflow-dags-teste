@@ -7,7 +7,7 @@ from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
 
 from sgb.common.providers.sql.functions import read_sql_in_chunks
-from sgb.common.settings import get_read_chunksize, get_siagas_connection
+from sgb.common.settings import get_read_chunksize, get_siagas_connection, parse_chunksize
 from sgb.common.medallion import get_bronze_out_dir, get_silver_out_dir
 
 
@@ -35,7 +35,7 @@ def calc_hash(in_file, algorithm="md5", chunksize=8192):
     return f"{algorithm}:{_hash.hexdigest()}"
 
 
-def extract_data_from_siagas(**kwargs):
+def extract_data_from_siagas(chunksize=None, **kwargs):
     hook = _get_mssql_hook()
     dataset_name = "siagas"
 
@@ -54,10 +54,11 @@ def extract_data_from_siagas(**kwargs):
     ]
     
     dtype = {col: "category" for col in category_columns}
-    chunksize = get_read_chunksize()
+    # chunksize chega renderizado do param read_chunksize; sem ele, vale a Variable GEOSGB_READ_CHUNKSIZE
+    chunksize = get_read_chunksize() if chunksize is None else parse_chunksize(chunksize, "param read_chunksize")
 
     if chunksize:
-        logger.info("Leitura em blocos de %s linhas (GEOSGB_READ_CHUNKSIZE)", chunksize)
+        logger.info("Leitura em blocos de %s linhas", chunksize)
 
         with hook.get_sqlalchemy_engine().connect() as conn:
             data = read_sql_in_chunks(pd.read_sql, sql_query, conn, chunksize, dtype=dtype)

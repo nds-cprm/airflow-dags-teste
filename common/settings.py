@@ -48,23 +48,41 @@ def get_geometry_field_name() -> str:
     return _get("GEOSGB_GEOMETRY_FIELD_NAME", "geometry")
 
 
-def get_read_chunksize() -> Optional[int]:
-    """GEOSGB_READ_CHUNKSIZE: vazia (padrão) lê cada tabela de origem de uma vez; um inteiro > 0 lê em blocos desse
-    número de linhas, com cursor no servidor (ver sgb.common.providers.sql.functions.read_sql_in_chunks)."""
-    value = (_get("GEOSGB_READ_CHUNKSIZE", "") or "").strip()
+def parse_chunksize(value, origin: str = "GEOSGB_READ_CHUNKSIZE") -> Optional[int]:
+    """Converte um tamanho de bloco: vazio, None ou "None" (param renderizado) -> None; inteiro > 0 -> int.
 
-    if not value:
+    Qualquer outro valor dispara ValueError citando a origem (Variable, YAML ou param).
+    """
+    if value is None:
         return None
 
-    try:
-        chunksize = int(value)
-    except ValueError:
-        raise ValueError(f"GEOSGB_READ_CHUNKSIZE deve ser vazia ou um inteiro positivo, recebido: {value!r}")
+    if isinstance(value, bool):
+        raise ValueError(f"{origin} deve ser vazio ou um inteiro positivo, recebido: {value!r}")
+
+    if isinstance(value, int):
+        chunksize = value
+    else:
+        text = str(value).strip()
+
+        if text.lower() in ("", "none", "null"):
+            return None
+
+        try:
+            chunksize = int(text)
+        except ValueError:
+            raise ValueError(f"{origin} deve ser vazio ou um inteiro positivo, recebido: {value!r}")
 
     if chunksize <= 0:
-        raise ValueError(f"GEOSGB_READ_CHUNKSIZE deve ser vazia ou um inteiro positivo, recebido: {chunksize}")
+        raise ValueError(f"{origin} deve ser vazio ou um inteiro positivo, recebido: {chunksize}")
 
     return chunksize
+
+
+def get_read_chunksize() -> Optional[int]:
+    """GEOSGB_READ_CHUNKSIZE: vazia (padrão) lê cada tabela de origem de uma vez; um inteiro > 0 lê em blocos desse
+    número de linhas, com cursor no servidor (ver sgb.common.providers.sql.functions.read_sql_in_chunks).
+    É o último recurso: o param read_chunksize da DAG e o chunksize do YAML têm precedência."""
+    return parse_chunksize(_get("GEOSGB_READ_CHUNKSIZE", ""))
 
 
 def get_oracle_thick_mode() -> bool:

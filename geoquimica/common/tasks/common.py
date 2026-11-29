@@ -7,7 +7,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
 from sgb.common.providers.sql.functions import read_sql_in_chunks
-from sgb.common.settings import get_geoquimica_connection, get_read_chunksize
+from sgb.common.settings import get_geoquimica_connection
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common.utils import export_parquet
 from sgb.common.providers.postgres.functions import get_postgres_table_colums
@@ -32,10 +32,10 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
 
         log.info("Extraindo dados da tabela %s.%s", src_schema, src_table)
         sql = f"SELECT * FROM {src_schema}.{src_table}"
-        chunksize = get_read_chunksize()
+        chunksize = etl.source.get_chunksize()
 
         if chunksize:
-            log.info("Leitura em blocos de %s linhas (GEOSGB_READ_CHUNKSIZE)", chunksize)
+            log.info("Leitura em blocos de %s linhas", chunksize)
 
             with hook.get_sqlalchemy_engine().connect() as conn:
                 sample_df = read_sql_in_chunks(pd.read_sql, sql, conn, chunksize, index_col=src_pk)

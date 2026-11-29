@@ -12,8 +12,9 @@ from sgb.common.defaults import default_args
 from sgb.common.providers.oracle.engine import get_oracle_engine
 from sgb.common.settings import (
     get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name, get_dgm_connection,
-    get_read_chunksize,
+    get_read_chunksize, parse_chunksize,
 )
+from sgb.common.params import READ_CHUNKSIZE_TEMPLATE, read_chunksize_params
 from sgb.common.providers.sql.functions import read_sql_in_chunks
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 
@@ -36,6 +37,8 @@ def load_geobank_config(config_file):
         for part in ("source", "destination"):
             assert {"schema", "table"} <= set(item[part]), f"'{part}' precisa de schema e table: {item}"
 
+        parse_chunksize(item["source"].get("chunksize"), f"source.chunksize de {item['name']}")  # valida o YAML
+
     return datasets
 
 
@@ -44,10 +47,14 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
     dag_args = {k: config[k] for k in ("description", "tags") if config.get(k)}
     schedule = config.get("schedule")
 
+    # Padrão do param: chunksize do YAML ou Variable. Precedência na execução: disparo > YAML > Variable
+    dag_params = read_chunksize_params(config["source"].get("chunksize"))
+
     @dag(
         dag_id=dag_id,
         schedule=schedule,
         default_args=default_args,
+        params=dag_params,
         **dag_args
     )
     def geobank_etl():
@@ -58,7 +65,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         alias = DatasetAlias("geobank")
 
         @task
-        def extract_sde_feature_classes(schema, table, **kwargs):
+        def extract_sde_feature_classes(schema, table, chunksize=None, **kwargs):
             """
             _summary_
 
@@ -100,13 +107,14 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             dst_geom_name = get_geometry_field_name()
 
             read_kwargs = {"geom_col": src_geom_col.name, "crs": src_geom_col.type.srid}
-            chunksize = get_read_chunksize()
+            # chunksize chega renderizado do param read_chunksize; sem ele, vale a Variable
+            chunksize = get_read_chunksize() if chunksize is None else parse_chunksize(chunksize, "param read_chunksize")
 
             with src_engine.connect() as conn:
                 logging.info("Carregando dados do Oracle em GeoDataFrame...")
 
                 if chunksize:
-                    logging.info("Leitura em blocos de %s linhas (GEOSGB_READ_CHUNKSIZE)", chunksize)
+                    logging.info("Leitura em blocos de %s linhas", chunksize)
                     geodata = read_sql_in_chunks(gpd.read_postgis, str(src_table.select()), conn, chunksize, **read_kwargs)
 
                 else:
@@ -324,7 +332,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         src_schema, src_table = config["source"]["schema"], config["source"]["table"]
         dst_schema, dst_table = config["destination"]["schema"], config["destination"]["table"]
 
-        dataset = extract_sde_feature_classes(src_schema, src_table)
+        dataset = extract_sde_feature_classes(src_schema, src_table, chunksize=READ_CHUNKSIZE_TEMPLATE)
         results = analyze_dataset(dataset)
         cleaned_dataset = clean_dataset(results['dataset'], results['analysis_results'])    
         write_postgres(cleaned_dataset, schema=dst_schema, table=dst_table)

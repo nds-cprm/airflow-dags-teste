@@ -4,6 +4,7 @@ from airflow.decorators import task
 from airflow.models import Variable
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
+from sgb.common.medallion import ensure_file_exists
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
 
 
@@ -33,7 +34,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             # 'to_postgis' não funciona com method. Ver como fazer isso com 'to_sql' tradicional
             logging.info("Gravando amostras em %s.%s..." % (etl.destination.schema, etl.destination.surveyTable.name))
             ( 
-            gpd.read_parquet(survey_file)
+            gpd.read_parquet(ensure_file_exists(survey_file))
                 .to_postgis(
                     etl.destination.surveyTable.name, 
                     conn, 
@@ -46,7 +47,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
 
             logging.info("Gravando análises em %s.%s..." % (etl.destination.schema, etl.destination.assayTable.name))
             (
-            pd.read_parquet(assay_file)
+            pd.read_parquet(ensure_file_exists(assay_file))
                 .reset_index()
                 .rename_axis("id")
                 .to_sql(
@@ -63,7 +64,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             if weight_file:                 
                 logging.info("Gravando info de pesagem em %s.%s..." % (etl.destination.schema, etl.destination.weightTable.name))
                 (
-                pd.read_parquet(weight_file)
+                pd.read_parquet(ensure_file_exists(weight_file))
                     .reset_index()
                     .rename_axis("id")
                     .to_sql(

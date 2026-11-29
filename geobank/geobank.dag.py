@@ -11,6 +11,8 @@ from airflow.utils.dates import days_ago
 from pathlib import Path
 from pendulum import duration
 
+from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
+
 
 log = logging.getLogger("airflow.task")
 
@@ -270,8 +272,8 @@ for config_name, config in geobank_tables.items():
                 logging.info("Dados carregados em GeoDataFrame")
 
             # Gravar em parquet 
-            module_dir = Path("/tmp")
-            out_parquet = module_dir / f"data/geobank_{schema}_{table}.parquet"
+            dataset_name = f"geobank_{schema}_{table}"
+            out_parquet = get_bronze_out_dir(dataset_name) / f"{dataset_name}.parquet"
 
             try:
                 logging.info("Exportando para GeoParquet...")
@@ -299,7 +301,7 @@ for config_name, config in geobank_tables.items():
             import geopandas as gpd
             from pyproj.crs import CRS
 
-            geodata = gpd.read_parquet(dataset)
+            geodata = gpd.read_parquet(ensure_file_exists(dataset))
             geom_col = geodata.active_geometry_name
             
             # Checar chaves primárias duplicadas
@@ -360,7 +362,7 @@ for config_name, config in geobank_tables.items():
 
             # I/O
             in_parquet = Path(dataset)
-            out_gpkg = in_parquet.with_suffix(".gpkg")
+            out_gpkg = get_silver_out_dir(in_parquet.stem) / f"{in_parquet.stem}.gpkg"
 
             # analysis results
             has_null_byte_str = analysis_results.get("has_null_byte_str", False)
@@ -369,7 +371,7 @@ for config_name, config in geobank_tables.items():
             has_invalid_geometry = analysis_results.get("has_invalid_geometry", False)
 
             # Load data
-            geodata = gpd.read_parquet(in_parquet)
+            geodata = gpd.read_parquet(ensure_file_exists(in_parquet))
 
             # Tratamento de Null Bytes
             if has_null_byte_str: 
@@ -425,7 +427,7 @@ for config_name, config in geobank_tables.items():
             from sqlalchemy import text
 
             # I/O 
-            geodata = gpd.read_file(dataset, driver="GPKG", layer="valid")
+            geodata = gpd.read_file(ensure_file_exists(dataset), driver="GPKG", layer="valid")
 
             # postgres
             conn_name = Variable.get("GEOSGB_GOLD_CONNECTION", default_var="geosgb_gold")

@@ -4,15 +4,11 @@ from airflow.utils.dates import days_ago
 from pathlib import Path
 from pendulum import duration
 
+from sgb.common.medallion import ensure_file_exists
+
 
 log = logging.getLogger("airflow.task")
 
-
-# Diretório de intercâmbio
-SHARED_FOLDER = Path("/tmp/geosgb")
-
-if not SHARED_FOLDER.exists():
-    SHARED_FOLDER.mkdir(exist_ok=True, parents=True)
 
 default_args = {
     'owner': 'digeop',
@@ -25,16 +21,17 @@ default_args = {
     'retry_delay': duration(minutes=10),
 }
 
-def export_parquet(df, relpath, filename):
-    out_file = SHARED_FOLDER.joinpath(relpath, filename)
-    out_dir = out_file.parent
-
-    if not out_dir.exists():
-        out_dir.mkdir(exist_ok=True, parents=True)
+def export_parquet(df, out_dir, filename):
+    """Grava o DataFrame em <out_dir>/<filename>. O diretório vem de
+    sgb.common.medallion (get_bronze_out_dir / get_silver_out_dir)."""
+    out_file = Path(out_dir) / filename
 
     log.info("Exportando arquivo %s", out_file)
 
     df.to_parquet(out_file, index=True)
     log.info(df.info())
+
+    # Confirma que o arquivo foi realmente gravado antes de repassá-lo às próximas tasks
+    ensure_file_exists(out_file)
 
     return out_file.as_posix()

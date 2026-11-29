@@ -3,6 +3,7 @@ import logging
 from airflow.decorators import task
 from slugify import slugify
 
+from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common import export_parquet
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
 
@@ -44,7 +45,7 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     # value_name = f"{assay_value_column.name}_{assay_qualif_column.name}"
 
     # Ler dados bronze
-    df = pd.read_parquet(dataset) 
+    df = pd.read_parquet(ensure_file_exists(dataset)) 
 
     # Tratamento de dados de amostras
     indexColumns = etl.destination.assayTable.indexColumns
@@ -143,6 +144,6 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     # Gravar em Parquet
     return export_parquet(
         assay_df, 
-        f"{etl.name}/silver", 
+        get_silver_out_dir(etl.name), 
         f"{etl.destination.schema}_{etl.destination.assayTable.name}.parquet"
     )

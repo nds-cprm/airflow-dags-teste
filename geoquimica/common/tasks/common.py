@@ -5,6 +5,7 @@ from airflow.models import Variable
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
+from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common import export_parquet
 from sgb.common.providers.postgres.functions import get_postgres_table_colums
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
@@ -40,7 +41,7 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
     assert not sample_df.empty, "Esta tabela está vazia. Abortando..."
     assert sample_df.index.is_unique, f"Esta tabela não possui identifcador único de registro no campo <{src_pk}>"
 
-    dataset = export_parquet(sample_df, f"{etl.name}/bronze", f"{src_schema}_{src_table}.parquet")
+    dataset = export_parquet(sample_df, get_bronze_out_dir(etl.name), f"{src_schema}_{src_table}.parquet")
 
     # recuperar colunas das tabelas de destino
     conn_name = etl.destination.connectionName
@@ -70,7 +71,7 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
     import pandas as pd
 
     # Ler dados bronze
-    df = pd.read_parquet(dataset)
+    df = pd.read_parquet(ensure_file_exists(dataset))
 
     # Tratamento de dados de amostras
     # 1- Transformar dataframe em geodataframe
@@ -120,6 +121,6 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
 
     return export_parquet(
         survey_df, 
-        f"{etl.name}/silver", 
+        get_silver_out_dir(etl.name), 
         f"{etl.destination.schema}_{etl.destination.surveyTable.name}.parquet"
     )

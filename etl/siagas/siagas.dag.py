@@ -11,7 +11,7 @@ from airflow.operators.python import PythonOperator
 # )
 # from sgb.common.opensearch.templates import INDEX_BODY_TEMPLATE
 
-from sgb.common.airflow.params import READ_CHUNKSIZE_TEMPLATE, read_chunksize_params
+from sgb.common.airflow.params import READ_CHUNKSIZE_TEMPLATE, etl_params
 from sgb.etl.siagas.functions import extract_data_from_siagas
 
 # ALIAS_NAME = "litoestratigrafia_1m" 
@@ -25,8 +25,9 @@ with DAG(
     schedule=None, # "@daily",
     catchup=False,
     tags=["siagas", "sqlserver"],
-    # Sem YAML: o padrão do param é a Variable GEOSGB_READ_CHUNKSIZE (lida no parse)
-    params=read_chunksize_params(),
+    # Sem YAML: os padrões vêm das Variables (lidas no parse). Destino padrão: banco DHT.
+    # destination_connection ainda não é usado: o Siagas não grava em banco (termina no GeoParquet bronze).
+    params=etl_params("dht"),
 ) as dag:
     task_extract_from_siagas = PythonOperator(
         task_id="extract_from_siagas",

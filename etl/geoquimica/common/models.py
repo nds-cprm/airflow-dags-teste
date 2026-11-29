@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Optional, Sequence, Union, get_args
 from warnings import warn
 
-from sgb.common.airflow.settings import get_dgm_connection, get_dht_connection, get_read_chunksize, parse_chunksize
+from sgb.common.airflow.settings import get_destination_connection, get_read_chunksize, parse_chunksize
 
 
 # Bancos de destino aceitos em destination.to
@@ -94,9 +94,7 @@ class DestinationETL:
 
     def get_default_connection(self) -> str:
         """Connection padrão do banco em `to`: Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION (lida agora)."""
-        getters = {"dgm": get_dgm_connection, "dht": get_dht_connection}
-
-        return getters[self.to]()
+        return get_destination_connection(self.to)
 
     def get_connection_name(self) -> str:
         """Connection de destino: connectionName (definida pela DAG, já renderizada) ou, se vazia, a padrão de `to`."""

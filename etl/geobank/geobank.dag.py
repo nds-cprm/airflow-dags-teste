@@ -11,10 +11,12 @@ import yaml
 from sgb.common.airflow.defaults import default_args
 from sgb.common.airflow.providers.oracle.engine import get_oracle_engine
 from sgb.common.airflow.settings import (
-    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name, get_dgm_connection,
-    get_read_chunksize, parse_chunksize,
+    DESTINATION_DATABASES, get_default_srid, get_destination_connection, get_feature_id_field_name,
+    get_geobank_connection, get_geometry_field_name, get_read_chunksize, parse_chunksize,
 )
-from sgb.common.airflow.params import READ_CHUNKSIZE_TEMPLATE, read_chunksize_params
+from sgb.common.airflow.params import (
+    DESTINATION_CONNECTION_TEMPLATE, READ_CHUNKSIZE_TEMPLATE, etl_params,
+)
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 
@@ -39,6 +41,9 @@ def load_geobank_config(config_file):
 
         parse_chunksize(item["source"].get("chunksize"), f"source.chunksize de {item['name']}")  # valida o YAML
 
+        to = item["destination"].get("to")
+        assert to in DESTINATION_DATABASES, f"destination.to de {item['name']} deve ser um de {DESTINATION_DATABASES}, recebido: {to!r}"
+
     return datasets
 
 
@@ -47,8 +52,10 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
     dag_args = {k: config[k] for k in ("description", "tags") if config.get(k)}
     schedule = config.get("schedule")
 
-    # Padrão do param: chunksize do YAML ou Variable. Precedência na execução: disparo > YAML > Variable
-    dag_params = read_chunksize_params(config["source"].get("chunksize"))
+    # Padrão dos params: valor do YAML ou Variable. Precedência na execução: disparo > YAML > Variable
+    dag_params = etl_params(
+        config["destination"]["to"], config["destination"].get("connectionName"), config["source"].get("chunksize"),
+    )
 
     @dag(
         dag_id=dag_id,
@@ -285,7 +292,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         
 
         @task(outlets=[alias])
-        def write_postgres(dataset, table, schema="public", **kwargs):
+        def write_postgres(dataset, table, schema="public", connection=None, to="dgm", **kwargs):
             # write tables, vaccum and reindex
             import geopandas as gpd
             from datetime import datetime
@@ -295,7 +302,9 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             geodata = gpd.read_file(ensure_file_exists(dataset), driver="GPKG", layer="valid")
 
             # postgres
-            conn_name = get_dgm_connection()
+            # connection chega renderizado do param destination_connection; sem ele, vale a Connection padrão de `to`
+            conn_name = connection or get_destination_connection(to)
+            assert "{{" not in conn_name, f"Template de Connection não renderizado: {conn_name}"
             hook = PostgresHook(postgres_conn_id=conn_name)
             conn = hook.get_connection(conn_name)
 
@@ -335,7 +344,10 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         dataset = extract_sde_feature_classes(src_schema, src_table, chunksize=READ_CHUNKSIZE_TEMPLATE)
         results = analyze_dataset(dataset)
         cleaned_dataset = clean_dataset(results['dataset'], results['analysis_results'])    
-        write_postgres(cleaned_dataset, schema=dst_schema, table=dst_table)
+        write_postgres(
+            cleaned_dataset, schema=dst_schema, table=dst_table,
+            connection=DESTINATION_CONNECTION_TEMPLATE, to=config["destination"]["to"],
+        )
 
     # call dag
     globals()[dag_id] = geobank_etl()

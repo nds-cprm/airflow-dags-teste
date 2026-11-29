@@ -100,6 +100,20 @@ def get_dht_connection() -> str:
     return _get("GEOSGB_DHT_CONNECTION", "geosgb_dht_homolog")
 
 
+# Bancos de destino aceitos em "to" (YAML da geoquímica e do Geobank)
+DESTINATION_DATABASES = ("dgm", "dht")
+
+
+def get_destination_connection(to: str) -> str:
+    """Connection padrão do banco de destino: "dgm" (GEOSGB_DGM_CONNECTION) ou "dht" (GEOSGB_DHT_CONNECTION)."""
+    getters = {"dgm": get_dgm_connection, "dht": get_dht_connection}
+
+    if to not in getters:
+        raise ValueError(f"Banco de destino deve ser um de {DESTINATION_DATABASES}, recebido: {to!r}")
+
+    return getters[to]()
+
+
 def get_opensearch_connection() -> str:
     """GEOSGB_OPENSEARCH_CONNECTION: Connection do OpenSearch."""
     return _get("GEOSGB_OPENSEARCH_CONNECTION", "opensearch_default")

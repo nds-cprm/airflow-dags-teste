@@ -77,9 +77,9 @@ def get_geobank_connection() -> str:
 
 # --- Geoquímica (GEOQUIMICA_) ---
 
-def get_geoquimica_src_connection(default: Optional[str] = None) -> Optional[str]:
-    """GEOQUIMICA_SRC_CONNECTION: sobrescreve a Connection de origem definida no YAML (source.connectionName)."""
-    return _get_optional("GEOQUIMICA_SRC_CONNECTION", default)
+def get_geoquimica_connection(default: Optional[str] = None) -> Optional[str]:
+    """GEOQUIMICA_CONNECTION: sobrescreve a Connection de origem definida no YAML (source.connectionName)."""
+    return _get_optional("GEOQUIMICA_CONNECTION", default)
 
 
 # --- Siagas (SIAGAS_) ---

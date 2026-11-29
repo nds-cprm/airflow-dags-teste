@@ -1,0 +1,2 @@
+# Dependências só dos testes (não vão para a imagem do Airflow)
+pytest>=8,<9

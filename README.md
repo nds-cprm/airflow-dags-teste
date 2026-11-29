@@ -23,7 +23,8 @@ sgb/
 │   ├── geoquimica/                 DAGs geradas a partir de YAML
 │   ├── geobank/                    Oracle/ArcSDE -> Postgres (um YAML por dataset)
 │   └── siagas/                     SQL Server -> GeoParquet
-└── notebooks/                      exploração local (fora das DAGs)
+├── notebooks/                      exploração local (fora das DAGs)
+└── tests/                          teste de integridade das DAGs (ignorado pelo Airflow via .airflowignore)
 ```
 
 Convenções que atravessam os módulos:
@@ -130,6 +131,27 @@ Se existirem na UI, são **ignoradas**: renomeie-as.
 | `GEOSGB_SIAGAS_CONNECTION` | `SIAGAS_CONNECTION` |
 | `GEOSGB_GOLD_CONNECTION` | `GEOSGB_DGM_CONNECTION` (novo padrão: `geosgb_dgm_homolog`) |
 
+## Testes
+
+O [tests/test_dag_integrity.py](tests/test_dag_integrity.py) importa todas as DAGs e confere as convenções. Rode a partir de `dags/sgb`, com o virtualenv do Airflow (o pytest está em [tests/requirements.txt](tests/requirements.txt)):
+
+```bash
+pip install -r tests/requirements.txt
+python -m pytest tests
+```
+
+| Teste | O que garante |
+| --- | --- |
+| `test_no_import_errors` | Nenhum arquivo de DAG com erro de importação |
+| `test_every_yaml_generates_a_dag`, `test_yaml_names_are_unique`, `test_no_unexpected_dags` | Cada YAML da geoquímica e do Geobank gera uma DAG, sem `name` repetido; DAGs fora de YAML precisam estar em `CODE_DAG_IDS` |
+| `test_dag_has_tags`, `test_dag_owner` | Tags e owner `digeop` (do `default_args`) |
+| `test_dag_defaults` | `start_date` fixo, `catchup=False` e `max_active_runs=1` (`dag_defaults`) |
+| `test_tasks_have_retries_and_timeout` | Toda task com retry e `execution_timeout` |
+| `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
+| `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
+
+Os testes por DAG são parametrizados pelos `dag_id` esperados (YAMLs mais `CODE_DAG_IDS`), por isso uma DAG que deixa de carregar aparece como falha, e não some do relatório. Não dependem do ambiente local: usam um SQLite temporário (nunca o `airflow.db` do `AIRFLOW_HOME`) e leem as Variables pelo padrão do código. Uma DAG nova definida no código (sem YAML) precisa ser acrescentada a `CODE_DAG_IDS`.
+
 ## Como estender
 
 **Nova Variable**
@@ -143,3 +165,4 @@ Se existirem na UI, são **ignoradas**: renomeie-as.
 1. Crie `etl/<domínio>/` com os arquivos `*.dag.py` (sem `__init__.py`, como os demais).
 2. Descreva a configuração com classes que estendem `SourceConfig`, `DestinationConfig` e `ETLConfig` ([common/airflow/models.py](common/airflow/models.py)), redeclarando como `field()` os campos que forem obrigatórios. Use `build_dag_params()` para os params, `default_args` e `dag_defaults` de `common/airflow/defaults.py` (`@dag(..., default_args=default_args, **dag_defaults)`) e os diretórios de `common/utils/medallion.py`.
 3. Escreva o `README.md` do módulo e acrescente uma linha em [Módulos de ETL](#módulos-de-etl).
+4. Se o módulo ler YAMLs, inclua a pasta deles em `_yaml_files()`; se definir DAGs no código, acrescente os `dag_id` a `CODE_DAG_IDS` ([tests/test_dag_integrity.py](tests/test_dag_integrity.py)). Rode `python -m pytest tests`.

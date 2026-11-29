@@ -1,3 +1,4 @@
+import io
 import logging
 
 from pathlib import Path
@@ -16,7 +17,10 @@ def export_parquet(df, out_dir, filename):
     log.info("Exportando arquivo %s", out_file)
 
     df.to_parquet(out_file, index=True)
-    log.info(df.info())
+    # df.info() escreve no buffer (por padrão, stdout) e retorna None: captura o texto para o log
+    buffer = io.StringIO()
+    df.info(buf=buffer)
+    log.info("Resumo do DataFrame:\n%s", buffer.getvalue())
 
     # Confirma que o arquivo foi realmente gravado antes de repassá-lo às próximas tasks
     ensure_file_exists(out_file)

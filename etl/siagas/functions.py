@@ -2,6 +2,7 @@ import geopandas as gpd
 import pandas as pd
 import logging
 import hashlib
+import io
 
 from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
@@ -90,7 +91,10 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
     else:
         logger.warning("Arquivo já existe, continuando")
 
-    logger.info(geodata.info())
+    # df.info() escreve no buffer (por padrão, stdout) e retorna None: captura o texto para o log
+    buffer = io.StringIO()
+    geodata.info(buf=buffer)
+    logger.info("Resumo do GeoDataFrame:\n%s", buffer.getvalue())
 
     out_files = {
         "main": {

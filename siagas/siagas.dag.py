@@ -21,7 +21,7 @@ from sgb.siagas.functions import extract_data_from_siagas
 with DAG(
     dag_id="siagas",
     start_date=datetime(2026, 10, 15),
-    schedule_interval= None, # "@daily",
+    schedule=None, # "@daily",
     catchup=False,
     tags=["siagas", "sqlserver"]
 ) as dag:

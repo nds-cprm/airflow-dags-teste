@@ -1,7 +1,7 @@
 import yaml
 
 from dataclasses import dataclass, field
-from typing import Tuple, Optional, Any, Union
+from typing import Any, Optional, Sequence, Union
 from warnings import warn
 
 
@@ -23,8 +23,8 @@ class SourceETL:
     geometryColumn: Coordinates
     primaryKeyColumn: str = "objectid"
     connectionName: Optional[str] = None
-    timestampColumn: Tuple[TimestampColumn, ...] = ()
-    weightColumns: Optional[Tuple[str]] = ()
+    timestampColumn: Sequence[TimestampColumn] = ()
+    weightColumns: Optional[Sequence[str]] = ()
 
 @dataclass(kw_only=True)
 class SurveyTable:
@@ -35,12 +35,12 @@ class SurveyTable:
 @dataclass(kw_only=True)
 class AssayTable:
     name: str
-    indexColumns: Tuple[str] = (
+    indexColumns: Sequence[str] = (
         "amostra",
         "analito"
     )
-    valueColumn: Union[str, Tuple[str]] = "valor"
-    excludedColumns: Tuple[str] = (
+    valueColumn: Union[str, Sequence[str]] = "valor"
+    excludedColumns: Sequence[str] = (
         "globalid",
         "lote",
         "ra",
@@ -58,7 +58,7 @@ class DestinationETL:
     surveyTable: SurveyTable
     assayTable: AssayTable
     weightTable: Optional[AssayTable] = None
-    matViews: Tuple[str, ...] = ()
+    matViews: Sequence[str] = ()
 
 @dataclass(kw_only=True)
 class GeoquimicaETLConfig:
@@ -68,8 +68,8 @@ class GeoquimicaETLConfig:
     name: str
     schedule: Optional[str] = None
     description: Optional[str] = None
-    tags: Tuple[str] = ()
-    dagArgs: dict[str:Any] = field(default_factory=dict)
+    tags: list[str] = field(default_factory=list)
+    dagArgs: dict[str, Any] = field(default_factory=dict)
     source: SourceETL
     destination: DestinationETL
 

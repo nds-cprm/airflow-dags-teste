@@ -14,6 +14,7 @@ Na task, use etl.source.get_chunksize() e etl.destination.get_connection_name().
 from dataclasses import dataclass, field
 from typing import Any, Literal, Optional, get_args
 
+from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
 from sgb.common.airflow.settings import get_destination_connection, get_read_chunksize, parse_chunksize
@@ -91,7 +92,8 @@ class DestinationConfig:
         """Connection de destino: connectionName (já renderizado, se for template) ou, se vazio, a padrão de `to`."""
         conn_name = self.connectionName or self.get_default_connection()
 
-        assert "{{" not in conn_name, f"Template de Connection não renderizado: {conn_name}"
+        if "{{" in conn_name:
+            raise AirflowFailException(f"Template de Connection não renderizado: {conn_name}")
 
         return conn_name
 

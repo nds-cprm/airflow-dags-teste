@@ -1,6 +1,7 @@
 import logging
 
 from airflow.decorators import task
+from airflow.exceptions import AirflowFailException
 from slugify import slugify
 
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
@@ -43,7 +44,8 @@ def sanitize_weight_dataset(dataset, weight_cols, etl: GeoquimicaETLConfig, **kw
 
     # checar se ele pode serv convertido para numeric (Talvez trocar para regex)
     cast_numeric_error = pd.to_numeric(weight_df, errors='coerce').isna()
-    assert weight_df[cast_numeric_error].size == 0, "Campos com problemas de conversão de tipo: %s" % weight_df[cast_numeric_error]
+    if weight_df[cast_numeric_error].size != 0:
+        raise AirflowFailException("Campos com problemas de conversão de tipo: %s" % weight_df[cast_numeric_error])
 
     weight_df = (
         weight_df.astype(float)
@@ -51,7 +53,8 @@ def sanitize_weight_dataset(dataset, weight_cols, etl: GeoquimicaETLConfig, **kw
     )
 
     # Index tem que ser único
-    assert weight_df.index.is_unique, "Index precisa ser único"
+    if not weight_df.index.is_unique:
+        raise AirflowFailException("Index precisa ser único")
 
     # Gravar em Parquet
     return export_parquet(
@@ -76,8 +79,10 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     indexColumns = etl.destination.assayTable.indexColumns
     valueColumn = etl.destination.assayTable.valueColumn
 
-    assert len(indexColumns) == 2, "destination.assayTable.indexColumns precisa ter comprimento 2, com as colunas de amostra, analito, nesta ordem"
-    assert isinstance(valueColumn, str), "destination.assayTable.valueColumn [%s] precisa ser do tipo string" % valueColumn
+    if len(indexColumns) != 2:
+        raise AirflowFailException("destination.assayTable.indexColumns precisa ter comprimento 2, com as colunas de amostra, analito, nesta ordem")
+    if not isinstance(valueColumn, str):
+        raise AirflowFailException("destination.assayTable.valueColumn [%s] precisa ser do tipo string" % valueColumn)
 
     # normalizar
     extra_values = {
@@ -120,7 +125,8 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     values_match = assay_df.str.match(semiquant_regex) | assay_df.str.match(qualit_regex)
 
     # try:
-    assert values_match.all(), f"Alguns valores <{assay_df[~values_match].shape[0]}> não coincidiram com a expressão regular: \n{assay_df[~values_match].head()}"
+    if not values_match.all():
+        raise AirflowFailException(f"Alguns valores <{assay_df[~values_match].shape[0]}> não coincidiram com a expressão regular: \n{assay_df[~values_match].head()}")
 
     # except AssertionError as e:
     #     logging.warning(e)

@@ -3,6 +3,7 @@ import logging
 import pandas as pd
 
 from airflow.decorators import task
+from airflow.exceptions import AirflowFailException
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
@@ -50,8 +51,10 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
         log.error(e)
         raise e
 
-    assert not sample_df.empty, "Esta tabela está vazia. Abortando..."
-    assert sample_df.index.is_unique, f"Esta tabela não possui identifcador único de registro no campo <{src_pk}>"
+    if sample_df.empty:
+        raise AirflowFailException("Esta tabela está vazia. Abortando...")
+    if not sample_df.index.is_unique:
+        raise AirflowFailException(f"Esta tabela não possui identifcador único de registro no campo <{src_pk}>")
 
     dataset = export_parquet(sample_df, get_bronze_out_dir(etl.name), f"{src_schema}_{src_table}.parquet")
 
@@ -125,7 +128,8 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
             survey_df[ts_col.name] = data_analise_ser
     
     # ObjectID tem que ser único
-    assert survey_df.index.is_unique, f"ObjectID precisa ser único: {survey_df[survey_df.index.duplicated()].index.tolist()}"
+    if not survey_df.index.is_unique:
+        raise AirflowFailException(f"ObjectID precisa ser único: {survey_df[survey_df.index.duplicated()].index.tolist()}")
 
     # Amostras sem coordenada: descartadas e registradas no log. Coordenada vazia na origem vira POINT (NaN NaN)
     # (nem nulo, nem vazio), por isso a checagem também olha x/y.
@@ -142,7 +146,8 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
         )
         survey_df = survey_df[~without_coordinates]
 
-    assert not survey_df.empty, "Nenhuma amostra com coordenada válida. Abortando..."
+    if survey_df.empty:
+        raise AirflowFailException("Nenhuma amostra com coordenada válida. Abortando...")
 
     return export_parquet(
         survey_df, 

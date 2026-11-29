@@ -9,7 +9,7 @@ sgb/
 ├── common/                         código compartilhado
 │   ├── airflow/                    tudo o que depende do Airflow
 │   │   ├── settings.py             getters das Variables (único ponto de leitura)
-│   │   ├── defaults.py             default_args das DAGs
+│   │   ├── defaults.py             default_args (tasks) e dag_defaults (start_date, catchup, max_active_runs)
 │   │   ├── models.py               classes base das configurações de ETL (SourceConfig, DestinationConfig, ETLConfig)
 │   │   └── providers/              hooks e funções por banco
 │   │       ├── oracle/             get_oracle_engine (compatibilidade oracledb × SQLAlchemy 1.4)
@@ -31,6 +31,8 @@ Convenções que atravessam os módulos:
 - **Arquivos de DAG** terminam em `.dag.py`. Imports são absolutos a partir de `dags/` (`from sgb.etl.geoquimica...`, `from sgb.common.airflow...`), por isso os nomes das pastas não podem mudar.
 - **Configuração por YAML** quando o domínio tem vários datasets (geoquímica, Geobank): para um dataset novo, acrescente um YAML, sem copiar a DAG.
 - **Camadas intermediárias** (*bronze* = extração, *silver* = dados tratados) em arquivos Parquet/GeoPackage sob `GEOSGB_TEMP_DIR`, via `common/utils/medallion.py`. Cada task falha com `FileNotFoundError` se o arquivo da anterior não existir.
+- **Padrões de DAG** em [common/airflow/defaults.py](common/airflow/defaults.py): `start_date` fixo (`2026-01-01 UTC`), `catchup=False` e `max_active_runs=1` (`dag_defaults`), além do `default_args` das tasks (owner, 1 retry após 10 min, `execution_timeout` de 3 h por tentativa). O `dagArgs` dos YAMLs pode sobrescrever o `dag_defaults`.
+- **Falhas de dado ou de configuração** (tabela vazia, índice duplicado, valor fora do padrão) disparam `AirflowFailException`, que falha a task sem retry; não use `assert` (o Python o remove com `-O`). O retry fica para falhas transitórias.
 - **Variables** só por [common/airflow/settings.py](common/airflow/settings.py), lidas na execução.
 - **Modelos de configuração:** cada módulo descreve suas DAGs com classes que estendem as de [common/airflow/models.py](common/airflow/models.py) (`SourceConfig`, `DestinationConfig`, `ETLConfig`). As tasks recebem o objeto de configuração.
 - **Params de disparo** saem de `ETLConfig.build_dag_params()`: o padrão é um valor do YAML ou de uma Variable, calculado no parse, e os campos do objeto viram templates Jinja (`{{ params.<nome> }}`) renderizados na execução.
@@ -139,5 +141,5 @@ Se existirem na UI, são **ignoradas**: renomeie-as.
 **Novo módulo de ETL**
 
 1. Crie `etl/<domínio>/` com os arquivos `*.dag.py` (sem `__init__.py`, como os demais).
-2. Descreva a configuração com classes que estendem `SourceConfig`, `DestinationConfig` e `ETLConfig` ([common/airflow/models.py](common/airflow/models.py)), redeclarando como `field()` os campos que forem obrigatórios. Use `build_dag_params()` para os params, `default_args` de `common/airflow/defaults.py` e os diretórios de `common/utils/medallion.py`.
+2. Descreva a configuração com classes que estendem `SourceConfig`, `DestinationConfig` e `ETLConfig` ([common/airflow/models.py](common/airflow/models.py)), redeclarando como `field()` os campos que forem obrigatórios. Use `build_dag_params()` para os params, `default_args` e `dag_defaults` de `common/airflow/defaults.py` (`@dag(..., default_args=default_args, **dag_defaults)`) e os diretórios de `common/utils/medallion.py`.
 3. Escreva o `README.md` do módulo e acrescente uma linha em [Módulos de ETL](#módulos-de-etl).

@@ -148,7 +148,8 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
             # Checar chaves primárias duplicadas
             fid_is_duplicated = not geodata.index.is_unique
             logging.info("Checando duplicidade de FIDs: %s", fid_is_duplicated)
-            assert not fid_is_duplicated, "O dataset contém FIDs duplicados. Abortar tarefa!"
+            if fid_is_duplicated:
+                raise AirflowFailException("O dataset contém FIDs duplicados. Abortar tarefa!")
             
             # Checar tipo de geometria
             logging.info("Tipo de geometria identificada: %s", ",".join(set(geodata[geom_col].geom_type.tolist())))

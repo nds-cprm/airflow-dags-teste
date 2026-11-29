@@ -1,6 +1,7 @@
 import logging
 
 from airflow.decorators import task
+from airflow.exceptions import AirflowFailException
 from slugify import slugify
 
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
@@ -41,8 +42,10 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     indexColumns = etl.destination.assayTable.indexColumns
     valueColumns = etl.destination.assayTable.valueColumn
 
-    assert len(indexColumns) == 3, "destination.assayTable.indexColumns precisa ter comprimento 3, com as colunas de amostra, analito e unidade, nesta ordem"
-    assert len(valueColumns) == 2, "destination.assayTable.valueColumns precisa ter comprimento 2, com as colunas de qualificador e valor, nesta ordem"
+    if len(indexColumns) != 3:
+        raise AirflowFailException("destination.assayTable.indexColumns precisa ter comprimento 3, com as colunas de amostra, analito e unidade, nesta ordem")
+    if len(valueColumns) != 2:
+        raise AirflowFailException("destination.assayTable.valueColumns precisa ter comprimento 2, com as colunas de qualificador e valor, nesta ordem")
 
     index_columns_axis = indexColumns[:2]
     valueColumns_join = "_".join(valueColumns)
@@ -84,7 +87,8 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     )
 
     # Index tem que ser único
-    assert assay_df.index.is_unique
+    if not assay_df.index.is_unique:
+        raise AirflowFailException(f"Index precisa ser único; duplicados (até 10): {assay_df.index[assay_df.index.duplicated()].unique().tolist()[:10]}")
 
     # Decomposição de valores para valor, qualificador
     # Valores precisam atender a padrão de valores
@@ -95,7 +99,8 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     invalid_values = assay_df[~(values_match | insufficient_match | not_analyzed_match)]
 
     # try:
-    assert invalid_values.size == 0, f"Alguns valores <{invalid_values.shape[0]}> não coincidiram com a expressão regular: \n{invalid_values.head()}"
+    if invalid_values.size != 0:
+        raise AirflowFailException(f"Alguns valores <{invalid_values.shape[0]}> não coincidiram com a expressão regular: \n{invalid_values.head()}")
         
     # except AssertionError as e:
     #     logging.warn(e)

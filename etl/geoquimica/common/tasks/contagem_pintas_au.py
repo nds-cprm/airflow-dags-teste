@@ -1,6 +1,7 @@
 import logging
 
 from airflow.decorators import task
+from airflow.exceptions import AirflowFailException
 from slugify import slugify
 
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
@@ -59,13 +60,15 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     )
 
     # Index tem que ser único
-    assert assay_df.index.is_unique
+    if not assay_df.index.is_unique:
+        raise AirflowFailException(f"Index precisa ser único; duplicados (até 10): {assay_df.index[assay_df.index.duplicated()].unique().tolist()[:10]}")
 
     # Valores precisam atender a padrão de valores
     values_match = assay_df.astype(str).str.match(r"^\d+$")
 
     # try:
-    assert values_match.all(), f"Alguns valores <{assay_df[~values_match].shape[0]}> não coincidiram com a expressão regular: \n{assay_df[~values_match].head()}"
+    if not values_match.all():
+        raise AirflowFailException(f"Alguns valores <{assay_df[~values_match].shape[0]}> não coincidiram com a expressão regular: \n{assay_df[~values_match].head()}")
         
     # except AssertionError as e:
     #     log.warning(e)

@@ -16,7 +16,12 @@ default_args = {
     'email_on_retry': False,
     'retries': 1,
     'retry_delay': duration(minutes=10),
+    # Tempo máximo de cada tentativa de uma task: uma leitura travada na origem (Oracle, SQL Server) falha em vez de
+    # prender o worker. Para uma task específica, passe execution_timeout no @task / operador.
+    'execution_timeout': duration(hours=3),
 }
+# Erros de dado ou de configuração usam AirflowFailException: a task falha sem retry (repetir não muda o resultado).
+# O retry acima fica para falhas transitórias (rede, banco indisponível).
 
 
 # Argumentos padrão da DAG (não valem em default_args, que é só das tasks). Uso:

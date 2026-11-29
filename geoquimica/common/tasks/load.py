@@ -3,7 +3,6 @@ import logging
 from airflow.decorators import task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
-from sgb.common.settings import get_geoquimica_dst_connection
 from sgb.common.medallion import ensure_file_exists
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
 
@@ -18,7 +17,8 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
     from sqlalchemy import text
 
 
-    conn_name = get_geoquimica_dst_connection(etl.destination.connectionName) 
+    # Connection de destino definida pela DAG
+    conn_name = etl.destination.get_connection_name()
     
     hook = PostgresHook(postgres_conn_id=conn_name)
 

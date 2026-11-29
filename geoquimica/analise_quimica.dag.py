@@ -3,9 +3,9 @@ import logging
 
 # from airflow.datasets import Dataset, DatasetAlias
 from airflow.decorators import dag
+from airflow.models.param import Param
 # from airflow.exceptions import AirflowFailException, AirflowSkipException
 # from airflow.providers.smtp.operators.smtp import EmailOperator
-from itertools import chain
 from pathlib import Path
 
 from sgb.common.defaults import default_args
@@ -17,11 +17,33 @@ from sgb.geoquimica.common.tasks.analise_quimica import sanitize_assay_dataset
 
 log = logging.getLogger("airflow.task")
 
-dgm_conf = Path(__file__).parent.glob('inputs/dgm/analise_quimica_*.yaml')
-dht_conf = Path(__file__).parent.glob('inputs/dht/analise_quimica_*.yaml')
 
-for file_path in chain(dgm_conf, dht_conf):
+def destination_params(etl_conf: GeoquimicaETLConfig) -> dict:
+    """Param de disparo manual para escolher a Connection de destino.
+
+    O padrão é a Connection padrão do banco em destination.to (Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION),
+    lida no parse da DAG. Disparos sem o parâmetro (agendados) usam esse padrão.
+    """
+    destination = etl_conf.destination
+
+    return {
+        "destination_connection": Param(
+            default=destination.get_default_connection(),
+            type="string",
+            minLength=1,
+            title="Connection de destino",
+            description=f"Connection Postgres onde os dados serão gravados (padrão: banco {destination.to.upper()}).",
+        )
+    }
+
+
+# Resolvido em tempo de execução, a partir do param do disparo (ver DestinationETL.template_fields)
+DESTINATION_CONNECTION = "{{ params.destination_connection }}"
+
+# O banco de destino de cada DAG vem de destination.to no YAML ("dgm" ou "dht")
+for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.yaml')):
     etl_conf = GeoquimicaETLConfig.from_yaml(file_path)
+    etl_conf.destination.connectionName = DESTINATION_CONNECTION
 
     @dag(
         dag_id=etl_conf.name,
@@ -29,6 +51,7 @@ for file_path in chain(dgm_conf, dht_conf):
         description=etl_conf.description,
         tags=etl_conf.tags,
         default_args=default_args,
+        params=destination_params(etl_conf),
         **etl_conf.dagArgs
     )
     def analise_quimica_etl():

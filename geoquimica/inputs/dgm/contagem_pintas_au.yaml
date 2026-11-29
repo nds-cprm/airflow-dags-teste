@@ -23,7 +23,8 @@ etl:
       - name: "data_de_analise"
         format: "%d/%m/%Y"
   destination:
-    connectionName: geobancao-dgm-prod
+    to: "dgm"
+    # connectionName: "geosgb_dgm_prod"
     schema: "geoquimica"
     surveyTable: 
       name: "contagem_pintas_au_amostras"

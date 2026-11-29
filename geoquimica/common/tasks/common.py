@@ -43,9 +43,8 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
 
     dataset = export_parquet(sample_df, get_bronze_out_dir(etl.name), f"{src_schema}_{src_table}.parquet")
 
-    # recuperar colunas das tabelas de destino
-    conn_name = etl.destination.connectionName
-    hook = PostgresHook(postgres_conn_id=conn_name)
+    # recuperar colunas das tabelas de destino (Connection definida pela DAG)
+    hook = PostgresHook(postgres_conn_id=etl.destination.get_connection_name())
 
     # dst table
     dst_schema = etl.destination.schema

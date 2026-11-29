@@ -82,11 +82,6 @@ def get_geoquimica_src_connection(default: Optional[str] = None) -> Optional[str
     return _get_optional("GEOQUIMICA_SRC_CONNECTION", default)
 
 
-def get_geoquimica_dst_connection(default: Optional[str] = None) -> Optional[str]:
-    """GEOQUIMICA_DST_CONNECTION: sobrescreve a Connection de destino definida no YAML (destination.connectionName)."""
-    return _get_optional("GEOQUIMICA_DST_CONNECTION", default)
-
-
 # --- Siagas (SIAGAS_) ---
 
 def get_siagas_connection() -> str:

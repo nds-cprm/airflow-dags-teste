@@ -23,7 +23,8 @@ etl:
       - name: "data_de_analise"
         format: "%d/%m/%Y"
   destination:
-    connectionName: geobancao-dht-prod
+    to: "dht"
+    # connectionName: "geosgb_dht_prod"
     schema: "geoquimica"
     surveyTable: 
       name: "agua_amostras"

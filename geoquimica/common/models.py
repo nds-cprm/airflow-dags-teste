@@ -1,8 +1,14 @@
 import yaml
 
 from dataclasses import dataclass, field
-from typing import Any, Optional, Sequence, Union
+from typing import Any, Literal, Optional, Sequence, Union, get_args
 from warnings import warn
+
+from sgb.common.settings import get_dgm_connection, get_dht_connection
+
+
+# Bancos de destino aceitos em destination.to
+DestinationDatabase = Literal["dgm", "dht"]
 
 
 @dataclass(kw_only=True)
@@ -53,6 +59,11 @@ class AssayTable:
 
 @dataclass(kw_only=True)
 class DestinationETL:
+    # connectionName é definido pela DAG (não pelo YAML) e pode ser um template Jinja, como
+    # "{{ params.destination_connection }}": o Airflow renderiza os template_fields de objetos passados às tasks.
+    template_fields = ("connectionName",)
+
+    to: DestinationDatabase  # banco de destino: "dgm" ou "dht"
     connectionName: Optional[str] = None
     schema: str
     surveyTable: SurveyTable
@@ -60,11 +71,34 @@ class DestinationETL:
     weightTable: Optional[AssayTable] = None
     matViews: Sequence[str] = ()
 
+    def __post_init__(self):
+        accepted = get_args(DestinationDatabase)
+
+        if self.to not in accepted:
+            raise ValueError(f"destination.to deve ser um de {accepted}, recebido: {self.to!r}")
+
+    def get_default_connection(self) -> str:
+        """Connection padrão do banco em `to`: Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION (lida agora)."""
+        getters = {"dgm": get_dgm_connection, "dht": get_dht_connection}
+
+        return getters[self.to]()
+
+    def get_connection_name(self) -> str:
+        """Connection de destino: connectionName (definida pela DAG, já renderizada) ou, se vazia, a padrão de `to`."""
+        conn_name = self.connectionName or self.get_default_connection()
+
+        assert "{{" not in conn_name, f"Template de Connection não renderizado: {conn_name}"
+
+        return conn_name
+
 @dataclass(kw_only=True)
 class GeoquimicaETLConfig:
     """
     _summary_
     """
+    # Permite ao Airflow renderizar os templates de destination (ver DestinationETL)
+    template_fields = ("destination",)
+
     name: str
     schedule: Optional[str] = None
     description: Optional[str] = None

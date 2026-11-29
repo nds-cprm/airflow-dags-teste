@@ -52,7 +52,8 @@ etl:
       - 'nao_atraido_ima_mao_7500_gauss'
       - 'peso_total_analisado'
   destination:
-    connectionName: geobancao-dgm-prod
+    to: "dgm"
+    # connectionName: "geosgb_dgm_prod"
     schema: "geoquimica"
     surveyTable: 
       name: "mineralometria_amostras"

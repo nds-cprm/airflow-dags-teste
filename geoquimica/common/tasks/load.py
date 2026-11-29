@@ -82,7 +82,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
         with conn.begin():
             log.info("Atualizando MatViews...")
             
-            for item in etl.destination.matViews:
+            for item in etl.destination.matViews or ():
                 try:
                     schema, matview = item.split(".")
                 except:

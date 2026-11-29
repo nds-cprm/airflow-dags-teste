@@ -22,8 +22,8 @@ class SourceETL:
     table: str
     geometryColumn: Coordinates
     primaryKeyColumn: str = "objectid"
-    connectionName: Optional[str]
-    timestampColumn: Optional[Tuple[TimestampColumn]]
+    connectionName: Optional[str] = None
+    timestampColumn: Tuple[TimestampColumn, ...] = ()
     weightColumns: Optional[Tuple[str]] = ()
 
 @dataclass(kw_only=True)
@@ -53,12 +53,12 @@ class AssayTable:
 
 @dataclass(kw_only=True)
 class DestinationETL:
-    connectionName: Optional[str]
+    connectionName: Optional[str] = None
     schema: str
     surveyTable: SurveyTable
     assayTable: AssayTable
-    weightTable: Optional[AssayTable]
-    matViews: Optional[Tuple[str]]
+    weightTable: Optional[AssayTable] = None
+    matViews: Tuple[str, ...] = ()
 
 @dataclass(kw_only=True)
 class GeoquimicaETLConfig:
@@ -83,7 +83,7 @@ class GeoquimicaETLConfig:
         # Source ETL
         source = etl.pop("source")
         coordinates = Coordinates(**source.pop("geometryColumn"))
-        timestamp_col = [TimestampColumn(**i) for i in source.pop("timestampColumn", [])]
+        timestamp_col = [TimestampColumn(**i) for i in source.pop("timestampColumn", None) or []]
         source = SourceETL(geometryColumn=coordinates, timestampColumn=timestamp_col, **source)
 
         # Destination ETL
@@ -98,6 +98,8 @@ class GeoquimicaETLConfig:
             warn("Weight table not exists")
             weight_table = None
 
+        # matViews ausente ou vazio no YAML: nenhuma materialized view para atualizar
+        destination["matViews"] = tuple(destination.get("matViews") or ())
         destination = DestinationETL(surveyTable=survey_table, assayTable=assay_table, weightTable=weight_table, **destination)
 
         return cls(source=source, destination=destination, **data)

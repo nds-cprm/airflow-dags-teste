@@ -1,0 +1,143 @@
+# sgb
+
+DAGs de ETL do SGB/CPRM, organizadas por domínio em [etl/](etl/), com o código compartilhado em [common/](common/). Este documento resume o código, aponta para o README de cada módulo de ETL e reúne o que é comum a todos: **Airflow Variables**, **params de disparo** e **Connections**.
+
+## Resumo do código
+
+```
+sgb/
+├── common/                         código compartilhado
+│   ├── airflow/                    tudo o que depende do Airflow
+│   │   ├── settings.py             getters das Variables (único ponto de leitura)
+│   │   ├── defaults.py             default_args das DAGs
+│   │   ├── models.py               classes base das configurações de ETL (SourceConfig, DestinationConfig, ETLConfig)
+│   │   └── providers/              hooks e funções por banco
+│   │       ├── oracle/             get_oracle_engine (compatibilidade oracledb × SQLAlchemy 1.4)
+│   │       ├── sql/                read_sql_in_chunks (leitura em blocos) e leitura de .sql
+│   │       ├── postgres/, mssql/   hooks e consultas auxiliares
+│   │       └── opensearch/         funções e operador de índice (sem DAG ativa)
+│   ├── utils/
+│   │   └── medallion.py            diretórios bronze/ e silver/ sob GEOSGB_TEMP_DIR
+│   └── sqlalchemy/sde/             tipos e reflexão de tabelas ESRI ArcSDE (ST_Geometry)
+├── etl/                            um subpacote por domínio
+│   ├── geoquimica/                 DAGs geradas a partir de YAML
+│   ├── geobank/                    Oracle/ArcSDE -> Postgres (um YAML por dataset)
+│   └── siagas/                     SQL Server -> GeoParquet
+└── notebooks/                      exploração local (fora das DAGs)
+```
+
+Convenções que atravessam os módulos:
+
+- **Arquivos de DAG** terminam em `.dag.py`. Imports são absolutos a partir de `dags/` (`from sgb.etl.geoquimica...`, `from sgb.common.airflow...`), por isso os nomes das pastas não podem mudar.
+- **Configuração por YAML** quando o domínio tem vários datasets (geoquímica, Geobank): para um dataset novo, acrescente um YAML, sem copiar a DAG.
+- **Camadas intermediárias** (*bronze* = extração, *silver* = dados tratados) em arquivos Parquet/GeoPackage sob `GEOSGB_TEMP_DIR`, via `common/utils/medallion.py`. Cada task falha com `FileNotFoundError` se o arquivo da anterior não existir.
+- **Variables** só por [common/airflow/settings.py](common/airflow/settings.py), lidas na execução.
+- **Modelos de configuração:** cada módulo descreve suas DAGs com classes que estendem as de [common/airflow/models.py](common/airflow/models.py) (`SourceConfig`, `DestinationConfig`, `ETLConfig`). As tasks recebem o objeto de configuração.
+- **Params de disparo** saem de `ETLConfig.build_dag_params()`: o padrão é um valor do YAML ou de uma Variable, calculado no parse, e os campos do objeto viram templates Jinja (`{{ params.<nome> }}`) renderizados na execução.
+- **Carga total** (truncate + insert) numa transação, quando há banco de destino.
+
+## Módulos de ETL
+
+| Módulo | DAGs | Origem → destino | Documentação |
+| --- | --- | --- | --- |
+| [etl/geoquimica](etl/geoquimica/) | 12: `digeoq_*` (análise química, mineralometria, pintas de Au) e `digate_*` (análise química) | Postgres de consistência → Postgres DGM ou DHT | [README](etl/geoquimica/README.md) |
+| [etl/geobank](etl/geobank/) | 6: `aflora`, `petro`, `recmin`, `paleo`, `geocron`, `lito` | Oracle/ArcSDE → Postgres DGM | [README](etl/geobank/README.md) |
+| [etl/siagas](etl/siagas/) | 1: `siagas` | SQL Server → GeoParquet (*bronze*), sem banco de destino | [README](etl/siagas/README.md) |
+
+Os detalhes de cada módulo (fluxo das tasks, regras de sanitização, formato do YAML, destino, arquivos gerados e como executar) estão no README dele.
+
+## Params de disparo manual
+
+Todas as DAGs de ETL têm os mesmos params, definidos nas classes base de [common/airflow/models.py](common/airflow/models.py):
+
+- `DestinationConfig.param()` cria `destination_connection` (padrão: `connectionName` ou a Connection padrão de `to`), e `get_connection_name()` o lê na task.
+- `SourceConfig.param()` cria `read_chunksize` (padrão: `chunksize` ou `GEOSGB_READ_CHUNKSIZE`), e `get_chunksize()` o lê na task.
+- `ETLConfig.build_dag_params()` junta os dois e troca `connectionName` e `chunksize` pelos templates `{{ params.destination_connection }}` e `{{ params.read_chunksize }}`. O Airflow os renderiza na execução porque as classes declaram `template_fields`.
+
+```python
+etl_conf = GeoquimicaETLConfig.from_yaml(...)   # ou GeobankETLConfig, ou ETLConfig no código (Siagas)
+dag_params = etl_conf.build_dag_params()         # uma vez, antes de criar a DAG
+@dag(..., params=dag_params)                     # as tasks recebem etl_conf
+```
+
+| Param | DAGs | Padrão (calculado no parse) | Detalhes |
+| --- | --- | --- | --- |
+| `read_chunksize` | Todas | `chunksize` do YAML ou, sem ele, `GEOSGB_READ_CHUNKSIZE` | Ver a leitura em blocos na [geoquímica](etl/geoquimica/README.md#leitura-em-blocos), no [Geobank](etl/geobank/README.md#params-de-disparo-manual) e no [Siagas](etl/siagas/README.md#leitura-em-blocos) |
+| `destination_connection` | Todas | `destination.connectionName` do YAML ou, sem ele, a Variable do banco em `destination.to` (no Siagas, DHT) | Ver o destino na [geoquímica](etl/geoquimica/README.md#destino-dgm-ou-dht) e no [Geobank](etl/geobank/README.md#params-de-disparo-manual). O Siagas ainda não grava em banco: o param existe, mas não tem efeito até a carga ser criada |
+
+Precedência na execução: **valor do disparo > valor do YAML > Variable**. Disparos agendados (ou sem alterar o campo) usam o padrão. Como o padrão é calculado no parse, uma mudança na Variable ou no YAML só vale após o próximo parse da DAG.
+
+## Variables
+
+### Como são lidas
+
+- Todas passam por [common/airflow/settings.py](common/airflow/settings.py), que tem um getter por Variable. Não use `Variable.get` solto no código: acrescente um getter lá.
+- A leitura é feita em **tempo de execução**, dentro das tasks, nunca na importação. A única exceção é o padrão dos params de disparo, calculado no parse.
+- Todas são **opcionais**: sem a Variable vale o padrão da tabela.
+- Nomes seguem `<PREFIXO>_<ASSUNTO>[_CONNECTION]`: `GEOSGB_*` para o que é comum, `GEOBANK_*`, `GEOQUIMICA_*` e `SIAGAS_*` para cada módulo. As terminadas em `_CONNECTION` guardam o **nome** de uma Connection do Airflow, não as credenciais.
+
+### Globais: parâmetros
+
+| Variable | Padrão | Getter | Efeito | Usada em |
+| --- | --- | --- | --- | --- |
+| `GEOSGB_TEMP_DIR` | `/tmp/geosgb` | `get_temp_dir()` | Raiz dos arquivos intermediários (`bronze/` e `silver/`). Com mais de um worker, deve ser um volume compartilhado. | Todos os módulos (via `medallion.py`) |
+| `GEOSGB_DEFAULT_SRID` | `4674` | `get_default_srid()` | SRID de destino (SIRGAS 2000); geometrias em outro SRID são reprojetadas. | Geobank, Siagas |
+| `GEOSGB_FEATURE_ID_FIELD_NAME` | `fid` | `get_feature_id_field_name()` | Nome da coluna de identificador no destino. | Geobank |
+| `GEOSGB_GEOMETRY_FIELD_NAME` | `geometry` | `get_geometry_field_name()` | Nome da coluna de geometria no destino. | Geobank |
+| `GEOSGB_ORACLE_THICK_MODE` | `true` | `get_oracle_thick_mode()` | `true` usa o Oracle Instant Client (modo *thick*); `false`, o modo *thin*. Aceita `true`, `1`, `yes` e `sim`. | `providers/oracle/engine.py` (Geobank) |
+| `GEOSGB_READ_CHUNKSIZE` | vazia | `get_read_chunksize()` | Último recurso para o tamanho dos blocos de leitura da origem (o param `read_chunksize` e o `chunksize` do YAML têm precedência). Vazia: lê de uma vez. Inteiro > 0: lê em blocos com cursor no servidor e junta ao final. Outro valor falha na task. | Todos os módulos |
+
+### Globais: connections
+
+| Variable | Padrão | Getter | Efeito | Usada em |
+| --- | --- | --- | --- | --- |
+| `GEOSGB_DGM_CONNECTION` | `geosgb_dgm_homolog` | `get_dgm_connection()` | Connection Postgres de destino **DGM**. | Geobank e geoquímica com `to: "dgm"` |
+| `GEOSGB_DHT_CONNECTION` | `geosgb_dht_homolog` | `get_dht_connection()` | Connection Postgres de destino **DHT**. | Geobank e geoquímica com `to: "dht"` (hoje só geoquímica) |
+| `GEOSGB_OPENSEARCH_CONNECTION` | `opensearch_default` | `get_opensearch_connection()` | Connection do OpenSearch. | `providers/opensearch` (sem DAG ativa) |
+
+### Específicas de cada módulo
+
+| Variable | Padrão | Getter | Efeito | Módulo |
+| --- | --- | --- | --- | --- |
+| `GEOQUIMICA_CONNECTION` | `source.connectionName` do YAML | `get_geoquimica_connection()` | Sobrescreve a Connection de **origem** de todas as DAGs da geoquímica. | [geoquímica](etl/geoquimica/README.md#configuração) |
+| `GEOBANK_CONNECTION` | `geobank_prod` | `get_geobank_connection()` | Connection Oracle de origem. | [Geobank](etl/geobank/README.md#variables) |
+| `SIAGAS_CONNECTION` | `siagas_default` | `get_siagas_connection()` | Connection SQL Server de origem. | [Siagas](etl/siagas/README.md#configuração) |
+
+## Connections necessárias
+
+Criadas na UI ou no CLI do Airflow; nenhuma está definida neste repositório.
+
+| Connection (padrão) | Tipo | Quem usa | Como mudar o nome |
+| --- | --- | --- | --- |
+| `geoquimica-consistencia-prod` | Postgres | Geoquímica (origem, todos os YAMLs) | `source.connectionName` do YAML ou `GEOQUIMICA_CONNECTION` |
+| `geobank_prod` | Oracle | Geobank (origem) | `GEOBANK_CONNECTION` |
+| `siagas_default` | SQL Server | Siagas (origem) | `SIAGAS_CONNECTION` |
+| `geosgb_dgm_homolog` | Postgres | Geobank e geoquímica com `to: "dgm"` (destino) | `GEOSGB_DGM_CONNECTION`, ou `destination_connection` / `connectionName` |
+| `geosgb_dht_homolog` | Postgres | Geoquímica com `to: "dht"` (destino) | `GEOSGB_DHT_CONNECTION`, ou `destination_connection` / `connectionName` |
+| `opensearch_default` | OpenSearch | `providers/opensearch` (sem DAG ativa) | `GEOSGB_OPENSEARCH_CONNECTION` |
+
+## Variables antigas (renomeadas, sem fallback)
+
+Se existirem na UI, são **ignoradas**: renomeie-as.
+
+| Antes | Agora |
+| --- | --- |
+| `GEOSGB_GEOBANK_CONNECTION` | `GEOBANK_CONNECTION` |
+| `GEOQUIMICA_SRC_DATABASE`, `GEOQUIMICA_SRC_CONNECTION` | `GEOQUIMICA_CONNECTION` |
+| `GEOQUIMICA_DST_DATABASE` | removida: o destino vem de `GEOSGB_DGM_CONNECTION` / `GEOSGB_DHT_CONNECTION` |
+| `GEOSGB_SIAGAS_CONNECTION` | `SIAGAS_CONNECTION` |
+| `GEOSGB_GOLD_CONNECTION` | `GEOSGB_DGM_CONNECTION` (novo padrão: `geosgb_dgm_homolog`) |
+
+## Como estender
+
+**Nova Variable**
+
+1. Escolha o prefixo: `GEOSGB_` se for comum, ou o do módulo (`GEOBANK_`, `GEOQUIMICA_`, `SIAGAS_`).
+2. Crie o getter em [common/airflow/settings.py](common/airflow/settings.py), com docstring e padrão.
+3. Use o getter dentro da task e registre a Variable neste README (e no do módulo, se for específica).
+
+**Novo módulo de ETL**
+
+1. Crie `etl/<domínio>/` com os arquivos `*.dag.py` (sem `__init__.py`, como os demais).
+2. Descreva a configuração com classes que estendem `SourceConfig`, `DestinationConfig` e `ETLConfig` ([common/airflow/models.py](common/airflow/models.py)), redeclarando como `field()` os campos que forem obrigatórios. Use `build_dag_params()` para os params, `default_args` de `common/airflow/defaults.py` e os diretórios de `common/utils/medallion.py`.
+3. Escreva o `README.md` do módulo e acrescente uma linha em [Módulos de ETL](#módulos-de-etl).

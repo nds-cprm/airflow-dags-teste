@@ -34,6 +34,7 @@ Convenções que atravessam os módulos:
 - **Camadas intermediárias** (*bronze* = extração, *silver* = dados tratados) em arquivos Parquet/GeoPackage sob `GEOSGB_TEMP_DIR`, via `common/utils/medallion.py`. Cada task falha com `FileNotFoundError` se o arquivo da anterior não existir.
 - **Padrões de DAG** em [common/airflow/defaults.py](common/airflow/defaults.py): `start_date` fixo (`2026-01-01 UTC`), `catchup=False` e `max_active_runs=1` (`dag_defaults`), além do `default_args` das tasks (owner, 1 retry após 10 min, `execution_timeout` de 3 h por tentativa). O `dagArgs` dos YAMLs pode sobrescrever o `dag_defaults`.
 - **Falhas de dado ou de configuração** (tabela vazia, índice duplicado, valor fora do padrão) disparam `AirflowFailException`, que falha a task sem retry; não use `assert` (o Python o remove com `-O`). O retry fica para falhas transitórias.
+- **Imports pesados** (pandas, geopandas, shapely, pyarrow, drivers como oracledb e pymssql) ficam dentro das tasks e funções, nunca no topo de um módulo que as DAGs importam: o scheduler reimporta cada arquivo de DAG periodicamente. O teste `test_dag_parse_does_not_import_heavy_modules` garante isso.
 - **Variables** só por [common/airflow/settings.py](common/airflow/settings.py), lidas na execução.
 - **Modelos de configuração:** cada módulo descreve suas DAGs com classes que estendem as de [common/airflow/models.py](common/airflow/models.py) (`SourceConfig`, `DestinationConfig`, `ETLConfig`). As tasks recebem o objeto de configuração.
 - **Params de disparo** saem de `ETLConfig.build_dag_params()`: o padrão é um valor do YAML ou de uma Variable, calculado no parse, e os campos do objeto viram templates Jinja (`{{ params.<nome> }}`) renderizados na execução.
@@ -149,6 +150,7 @@ python -m pytest tests
 | `test_tasks_have_retries_and_timeout` | Toda task com retry e `execution_timeout` |
 | `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
 | `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
+| `test_dag_parse_does_not_import_heavy_modules` | O parse das DAGs não carrega pandas, geopandas, shapely, pyarrow etc. (lista em `HEAVY_MODULES`) |
 
 Os testes por DAG são parametrizados pelos `dag_id` esperados (YAMLs mais `CODE_DAG_IDS`), por isso uma DAG que deixa de carregar aparece como falha, e não some do relatório. Não dependem do ambiente local: usam um SQLite temporário (nunca o `airflow.db` do `AIRFLOW_HOME`) e leem as Variables pelo padrão do código. Uma DAG nova definida no código (sem YAML) precisa ser acrescentada a `CODE_DAG_IDS`.
 

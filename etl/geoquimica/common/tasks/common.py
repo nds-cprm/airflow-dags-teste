@@ -1,7 +1,5 @@
 import logging
 
-import pandas as pd
-
 from airflow.decorators import task
 from airflow.exceptions import AirflowFailException
 from airflow.providers.postgres.hooks.postgres import PostgresHook
@@ -20,6 +18,8 @@ log = logging.getLogger("airflow.task")
 
 @task(multiple_outputs=True)
 def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
+    import pandas as pd
+
     # Leitura do banco
     conn_name = get_geoquimica_connection(etl.source.connectionName)
     hook = PostgresHook(postgres_conn_id=conn_name)

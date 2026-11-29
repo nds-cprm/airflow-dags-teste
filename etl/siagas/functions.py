@@ -1,16 +1,16 @@
-import geopandas as gpd
-import pandas as pd
-import logging
 import hashlib
 import io
+import logging
 
-from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
 
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.airflow.models import ETLConfig
 from sgb.common.airflow.settings import get_siagas_connection
 from sgb.common.utils.medallion import get_bronze_out_dir, get_silver_out_dir
+
+# geopandas, pandas e o MsSqlHook (que carrega o pymssql) são importados dentro das funções: este módulo é importado
+# pelo siagas.dag.py, e esses pacotes pesariam em cada parse da DAG.
 
 
 logger = logging.getLogger("airflow.task")
@@ -20,6 +20,8 @@ BASE = Path(__file__).parent
 
 # Função auxiliar para instanciar hook do SQLServer
 def _get_mssql_hook():
+    from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
+
     conn_id = get_siagas_connection()
     hook = MsSqlHook(mssql_conn_id=conn_id)
 
@@ -38,6 +40,9 @@ def calc_hash(in_file, algorithm="md5", chunksize=8192):
 
 
 def extract_data_from_siagas(etl: ETLConfig, **kwargs):
+    import geopandas as gpd
+    import pandas as pd
+
     hook = _get_mssql_hook()
     dataset_name = "siagas"
 

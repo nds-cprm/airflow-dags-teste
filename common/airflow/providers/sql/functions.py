@@ -1,7 +1,5 @@
 import logging
 
-import pandas as pd
-
 
 log = logging.getLogger("airflow.task")
 
@@ -23,6 +21,8 @@ def read_sql_in_chunks(reader, sql, conn, chunksize: int, dtype=None, **kwargs):
 
     Os blocos são concatenados ao final: o ganho é no pico de memória da busca, não no tamanho do DataFrame final.
     """
+    import pandas as pd  # dentro da função: este módulo é importado pelas DAGs, e o pandas pesa no parse
+
     streaming_conn = conn.execution_options(stream_results=True)
     read_kwargs = dict(kwargs, chunksize=chunksize)
 

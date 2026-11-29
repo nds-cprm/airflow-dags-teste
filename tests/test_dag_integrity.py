@@ -112,3 +112,48 @@ def test_dag_is_serializable(dag):
     from airflow.serialization.serialized_objects import SerializedDAG
 
     SerializedDAG.from_dict(SerializedDAG.to_dict(dag))
+
+
+# --- Custo do parse ---
+
+# Pacotes pesados que não podem ser carregados no parse das DAGs: importe-os dentro das tasks/funções.
+# (O scheduler reimporta cada arquivo de DAG periodicamente; o Airflow em si já está carregado.)
+HEAVY_MODULES = ("pandas", "geopandas", "shapely", "pyproj", "pyarrow", "numpy", "oracledb", "pymssql", "opensearchpy")
+
+_PARSE_PROBE = """
+import importlib.util, json, sys
+sys.path.insert(0, sys.argv[1])
+from airflow.models import Variable
+Variable.get = staticmethod(lambda key, default_var=None, **kwargs: default_var)
+import airflow.decorators, airflow.models  # base: o que o processo de parse já tem carregado
+heavy = sys.argv[2].split(",")
+before = {m for m in heavy if m in sys.modules}
+result = {}
+for path in sys.argv[3:]:
+    spec = importlib.util.spec_from_file_location("dag_" + str(len(result)), path)
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    loaded = sorted(m for m in heavy if m in sys.modules and m not in before)
+    result[path] = loaded
+    before.update(loaded)
+print(json.dumps(result))
+"""
+
+
+def test_dag_parse_does_not_import_heavy_modules():
+    """Roda num processo separado (a DagBag da sessão já carregou tudo) e atribui cada pacote ao primeiro arquivo
+    que o carregou."""
+    import json
+    import subprocess
+    import sys
+
+    dag_files = sorted(str(p) for p in SGB_DIR.glob("etl/*/*.dag.py"))
+    proc = subprocess.run(
+        [sys.executable, "-c", _PARSE_PROBE, str(SGB_DIR.parent), ",".join(HEAVY_MODULES), *dag_files],
+        capture_output=True, text=True, check=False,
+    )
+
+    assert proc.returncode == 0, f"Falha ao importar as DAGs:\n{proc.stderr[-3000:]}"
+
+    loaded = {Path(path).relative_to(SGB_DIR).as_posix(): mods for path, mods in json.loads(proc.stdout.splitlines()[-1]).items() if mods}
+
+    assert not loaded, f"Pacotes pesados carregados no parse (importe-os dentro das funções): {loaded}"

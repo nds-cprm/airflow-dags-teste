@@ -4,13 +4,13 @@ from airflow.datasets import Dataset, DatasetAlias
 from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException #, AirflowSkipException
 from airflow.models import Variable
-from airflow.providers.oracle.hooks.oracle import OracleHook
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 # from airflow.providers.smtp.operators.smtp import EmailOperator
 from pathlib import Path
 import yaml
 
 from sgb.common.defaults import default_args
+from sgb.common.providers.oracle.engine import get_oracle_engine
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 
 
@@ -67,23 +67,14 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
                 path with a parquet file with checksum (?)
             """
             import geopandas as gpd
-            import oracledb
-            import sys
-
-            from sqlalchemy import MetaData, create_engine
+            from sqlalchemy import MetaData
 
             from sgb.common.sqlalchemy.sde import STGeometry, SDETable
 
-            sys.modules["cx_Oracle"] = oracledb
-            oracledb.version = "8.3.0"
-
-            oracledb.init_oracle_client()
-
             conn_name = Variable.get("GEOSGB_GEOBANK_CONNECTION", default_var="geobank_prod")
-            # SQLAlchemy 1.4 does not support new oracle db
-            # https://stackoverflow.com/a/74105559
-            uri = OracleHook(oracle_conn_id=conn_name).get_uri().replace("+oracledb", "")
-            src_engine = create_engine(uri)
+
+            # SQLAlchemy 1.4 não suporta oracle+oracledb: o ajuste de compatibilidade fica em get_oracle_engine
+            src_engine = get_oracle_engine(conn_name)
 
             # Puxar dados do Oracle, já convertidos para WKB
             try:

@@ -332,11 +332,16 @@ for config_name, config in geobank_tables.items():
             logging.info("Há ocorrência de geometrias inválidas? %s", has_invalid_geometry)
 
             # Verificar ocorrência de Nullbytes em atrbutos
-            for col in geodata.select_dtypes(include="object").columns:
-                has_null_byte_str = bool(geodata[col].str.contains(null_byte_str, regex=False).any())
+            has_null_byte_str = False
 
-                if has_null_byte_str:
+            for col in geodata.select_dtypes(include="object").columns:
+                col_has_null_byte_str = bool(geodata[col].str.contains(null_byte_str, regex=False, na=False).any())
+
+                if col_has_null_byte_str:
                     logging.warning("A coluna <%s> contém Null Bytes <\x00> na cadeia de caracteres.", col)
+
+                # Acumula entre colunas: basta uma coluna com null byte
+                has_null_byte_str = has_null_byte_str or col_has_null_byte_str
             
             return {
                 "dataset": dataset,
@@ -427,7 +432,25 @@ for config_name, config in geobank_tables.items():
             hook = PostgresHook(postgres_conn_id=conn_name)
             conn = hook.get_connection(conn_name)
 
-            # Dataset event
+            # write postgres: TRUNCATE + carga + ANALYZE na mesma transação.
+            # Se a carga falhar, o rollback preserva os dados anteriores.
+            with hook.get_sqlalchemy_engine().connect() as c:
+                with c.begin():
+                    c.execute(text(f"TRUNCATE TABLE {schema}.{table};"))
+
+                    geodata.to_postgis(
+                        table,
+                        c,
+                        schema=schema,
+                        if_exists="append",
+                        index=True,
+                        index_label="fid",
+                        chunksize=5000
+                    )
+
+                    c.execute(text(f"ANALYZE {schema}.{table};"))
+
+            # Dataset event: só é registrado após a carga concluída com sucesso
             outlet_events = kwargs["outlet_events"]
             outlet_events[alias].add(
                 Dataset(f"postgres://{conn.host}:{conn.port}/{conn.schema}/{schema}/{table}"),
@@ -436,22 +459,6 @@ for config_name, config in geobank_tables.items():
                     "updated_at": datetime.now().isoformat()
                 }
             )
-
-            # write postgres
-            with hook.get_sqlalchemy_engine().connect() as c:
-                c.execute(text(f"TRUNCATE TABLE {schema}.{table};"))
-
-                geodata.to_postgis(
-                    table, 
-                    c, 
-                    schema=schema, 
-                    if_exists="append", 
-                    index=True, 
-                    index_label="fid",
-                    chunksize=5000
-                )
-
-                c.execute(text(f"ANALYZE {schema}.{table};"))
 
         # call tasks - Add values from dict here
         # TODO: Check if this key exists and raise exception on dag analysis

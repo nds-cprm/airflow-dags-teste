@@ -66,7 +66,7 @@ description: "AFLOra"          # opcional
 tags:
   - "geobank"
   - "ESRI"
-dagArgs: {}                    # opcional; argumentos extras do @dag
+dagArgs: {}                    # opcional; argumentos extras do @dag (sobrescreve start_date, catchup e max_active_runs padrão)
 etl:
   source:                      # feature class no Oracle/ArcSDE (obrigatório)
     schema: "aflora"

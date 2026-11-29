@@ -7,7 +7,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 # from airflow.providers.smtp.operators.smtp import EmailOperator
 from pathlib import Path
 
-from sgb.common.airflow.defaults import default_args
+from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.common.airflow.providers.oracle.engine import get_oracle_engine
 from sgb.common.airflow.settings import (
     get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name,
@@ -35,7 +35,8 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
         tags=etl_conf.tags,
         default_args=default_args,
         params=dag_params,
-        **etl_conf.dagArgs
+        # start_date fixo, catchup=False e max_active_runs=1; o dagArgs do YAML pode sobrescrever
+        **{**dag_defaults, **etl_conf.dagArgs}
     )
     def geobank_etl():
         """

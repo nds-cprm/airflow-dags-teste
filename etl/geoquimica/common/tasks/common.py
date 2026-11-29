@@ -124,13 +124,25 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
             
             survey_df[ts_col.name] = data_analise_ser
     
-    # ObjectID tem que ser único e não pode ter geometria nula ou vazia
+    # ObjectID tem que ser único
     assert survey_df.index.is_unique, f"ObjectID precisa ser único: {survey_df[survey_df.index.duplicated()].index.tolist()}"
-    invalid_geometry = survey_df.geometry.isna() | survey_df.geometry.is_empty
-    assert not invalid_geometry.any(), (
-        f"A tabela não pode ter geometria nula ou vazia: {invalid_geometry.sum()} registros, "
-        f"ex.: {survey_df[invalid_geometry].index[:10].tolist()}"
-    )
+
+    # Amostras sem coordenada: descartadas e registradas no log. Coordenada vazia na origem vira POINT (NaN NaN)
+    # (nem nulo, nem vazio), por isso a checagem também olha x/y.
+    geometry = survey_df.geometry
+    without_coordinates = geometry.isna() | geometry.is_empty | geometry.x.isna() | geometry.y.isna()
+
+    if without_coordinates.any():
+        dropped_ids = survey_df.index[without_coordinates].tolist()
+        log.warning(
+            "Descartando %s de %s amostras sem coordenada (%s/%s vazios). ObjectIDs: %s",
+            len(dropped_ids), len(survey_df),
+            etl.source.geometryColumn.xColumn, etl.source.geometryColumn.yColumn,
+            dropped_ids,
+        )
+        survey_df = survey_df[~without_coordinates]
+
+    assert not survey_df.empty, "Nenhuma amostra com coordenada válida. Abortando..."
 
     return export_parquet(
         survey_df, 

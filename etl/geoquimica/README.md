@@ -21,10 +21,10 @@ extract_bronze_table -> sanitize_survey_dataset ─┐
 ```
 
 1. **`extract_bronze_table`**: lê a tabela de origem inteira (`SELECT * FROM <schema>.<tabela>`, com `primaryKeyColumn` como índice), normaliza os nomes das colunas (`slugify`) e grava um Parquet na camada *bronze*. Aborta se a tabela estiver vazia ou se o identificador não for único. Também lê as colunas da tabela de amostras no destino para separar as colunas de amostra (*survey*) das colunas de análise (*assay*); as de `excludedColumns` e `weightColumns` ficam de fora das análises. Ver [Leitura em blocos](#leitura-em-blocos).
-2. **`sanitize_survey_dataset`**: monta o `GeoDataFrame` das amostras a partir das colunas de coordenadas (`geometryColumn`), converte `duplicata` para booleano e as colunas de `timestampColumn` para data. Grava na camada *silver*.
+2. **`sanitize_survey_dataset`**: monta o `GeoDataFrame` das amostras a partir das colunas de coordenadas (`geometryColumn`), converte `duplicata` para booleano e as colunas de `timestampColumn` para data (colunas ausentes na tabela são ignoradas). Amostras sem coordenada (geometria nula, vazia ou com x/y vazios) são descartadas, e o log da task registra quantas e os ObjectIDs; se nenhuma sobrar, a task falha. Grava na camada *silver*.
 3. **`sanitize_assay_dataset`**: transforma as colunas de análise em linhas (uma por amostra e analito), trata ausentes e normaliza os valores segundo as regras de cada tipo (ver [common/sanitize.py](common/sanitize.py) e [common/tasks/](common/tasks/)). Aborta se algum valor não seguir o padrão esperado. Grava na camada *silver*.
 4. **`sanitize_weight_dataset`** (só mineralometria): trata as colunas de pesagem (`weightColumns`) como numéricas.
-5. **`write_postgres`**: numa transação, executa `TRUNCATE ... CASCADE` na tabela de amostras e grava amostras, análises e pesagem. Em seguida, em outra transação, atualiza as *materialized views* de `matViews` (`REFRESH`, `REINDEX` e `ANALYZE`).
+5. **`write_postgres`**: numa transação, executa `TRUNCATE ... CASCADE` na tabela de amostras e grava amostras, análises e pesagem. Resultados de análise e pesagem de amostras descartadas (sem coordenada) também são descartados, com aviso no log. Em seguida, em outra transação, atualiza as *materialized views* de `matViews` (`REFRESH`, `REINDEX` e `ANALYZE`).
 
 A carga é **total** (truncate + insert), não incremental.
 
@@ -102,7 +102,7 @@ name: "digeoq_analise_quimica_solo"     # dag_id
 schedule: null
 description: "Dados de análise química de solo"
 tags: ["geoquimica", "postgresql", "ESRI", "digeoq"]
-dagArgs: {}
+dagArgs: {}                    # opcional; argumentos extras do @dag (sobrescreve start_date, catchup e max_active_runs padrão)
 etl:
   source:
     connectionName: geoquimica-consistencia-prod

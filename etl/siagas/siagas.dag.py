@@ -1,4 +1,3 @@
-from datetime import datetime
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
@@ -11,6 +10,7 @@ from airflow.operators.python import PythonOperator
 # )
 # from sgb.common.opensearch.templates import INDEX_BODY_TEMPLATE
 
+from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.common.airflow.models import DestinationConfig, ETLConfig, SourceConfig
 from sgb.etl.siagas.functions import extract_data_from_siagas
 
@@ -34,11 +34,12 @@ dag_params = etl_conf.build_dag_params()
 # Declaração clássica da DAG
 with DAG(
     dag_id=etl_conf.name,
-    start_date=datetime(2026, 10, 15),
     schedule=etl_conf.schedule,
-    catchup=False,
     tags=etl_conf.tags,
+    default_args=default_args,
     params=dag_params,
+    # start_date fixo, catchup=False e max_active_runs=1 (padrão de todas as DAGs do sgb)
+    **dag_defaults,
 ) as dag:
     task_extract_from_siagas = PythonOperator(
         task_id="extract_from_siagas",

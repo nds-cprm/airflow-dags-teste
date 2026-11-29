@@ -10,6 +10,24 @@ from sgb.etl.geoquimica.common.models import GeoquimicaETLConfig
 log = logging.getLogger("airflow.task")
 
 
+def _keep_survey_samples(df, survey_ids, label):
+    """Mantém só os resultados cujas amostras (1º nível do índice) estão na tabela de amostras.
+
+    O sanitize_survey_dataset descarta amostras sem coordenada; os resultados delas também saem, para não violar a
+    relação entre as tabelas de resultados e a de amostras.
+    """
+    sample_ids = df.index.get_level_values(0)
+    orphan = ~sample_ids.isin(survey_ids)
+
+    if orphan.any():
+        log.warning(
+            "%s: descartando %s resultados de %s amostras descartadas (sem coordenada)",
+            label, int(orphan.sum()), sample_ids[orphan].nunique(),
+        )
+
+    return df[~orphan]
+
+
 @task()
 def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_file=None, survey_chunksize=5000, assay_chunksize=10000, **kwargs):
     import geopandas as gpd
@@ -21,6 +39,9 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
     conn_name = etl.destination.get_connection_name()
     
     hook = PostgresHook(postgres_conn_id=conn_name)
+
+    survey_df = gpd.read_parquet(ensure_file_exists(survey_file))
+    survey_ids = survey_df.index
 
     # Gravar o parquet no banco de dados
     with hook.get_sqlalchemy_engine().connect() as conn:
@@ -34,7 +55,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             # 'to_postgis' não funciona com method. Ver como fazer isso com 'to_sql' tradicional
             logging.info("Gravando amostras em %s.%s..." % (etl.destination.schema, etl.destination.surveyTable.name))
             ( 
-            gpd.read_parquet(ensure_file_exists(survey_file))
+            survey_df
                 .to_postgis(
                     etl.destination.surveyTable.name, 
                     conn, 
@@ -48,6 +69,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             logging.info("Gravando análises em %s.%s..." % (etl.destination.schema, etl.destination.assayTable.name))
             (
             pd.read_parquet(ensure_file_exists(assay_file))
+                .pipe(_keep_survey_samples, survey_ids, "Análises")
                 .reset_index()
                 .rename_axis("id")
                 .to_sql(
@@ -65,6 +87,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
                 logging.info("Gravando info de pesagem em %s.%s..." % (etl.destination.schema, etl.destination.weightTable.name))
                 (
                 pd.read_parquet(ensure_file_exists(weight_file))
+                    .pipe(_keep_survey_samples, survey_ids, "Pesagem")
                     .reset_index()
                     .rename_axis("id")
                     .to_sql(

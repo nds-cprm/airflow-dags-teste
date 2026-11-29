@@ -1,0 +1,21 @@
+name: "petro"
+schedule: null
+description: null
+tags:
+  - "geobank"
+  - "ESRI"
+  - "geologia"
+  - "oracle"
+dagArgs: {
+  # params: ""
+}
+etl:
+  source:
+    schema: "petrografia"
+    table: "pet_layer"
+    # chunksize: 50000  # linhas por bloco na leitura da origem (vazio: lê de uma vez)
+  destination:
+    to: "dgm"
+    # connectionName: "geosgb_dgm_prod"
+    schema: "geobank"
+    table: "petrografia_pet_layer"

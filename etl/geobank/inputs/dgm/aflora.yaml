@@ -1,0 +1,21 @@
+name: "aflora"
+schedule: null
+description: "AFLOra"
+tags:
+  - "geobank"
+  - "ESRI"
+  - "geologia"
+  - "oracle"
+dagArgs: {
+  # params: ""
+}
+etl:
+  source:
+    schema: "aflora"
+    table: "af_layer"
+    # chunksize: 50000  # linhas por bloco na leitura da origem (vazio: lê de uma vez)
+  destination:
+    to: "dgm"
+    # connectionName: "geosgb_dgm_prod"
+    schema: "geobank"
+    table: "aflora_af_layer"

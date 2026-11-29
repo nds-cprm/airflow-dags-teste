@@ -1,0 +1,21 @@
+name: "geocron"
+schedule: null
+description: null
+tags:
+  - "geobank"
+  - "ESRI"
+  - "geologia"
+  - "oracle"
+dagArgs: {
+  # params: ""
+}
+etl:
+  source:
+    schema: "geocronologia"
+    table: "gr_layer"
+    # chunksize: 50000  # linhas por bloco na leitura da origem (vazio: lê de uma vez)
+  destination:
+    to: "dgm"
+    # connectionName: "geosgb_dgm_prod"
+    schema: "geobank"
+    table: "geocronologia_gr_layer"

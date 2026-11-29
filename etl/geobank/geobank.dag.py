@@ -20,7 +20,10 @@ from sgb.etl.geobank.models import GeobankETLConfig
 log = logging.getLogger("airflow.task")
 
 
-for etl_conf in GeobankETLConfig.load_yaml(Path(__file__).parent / "geobank.yaml"):
+# Um YAML por dataset em inputs/<pasta>/ (a pasta é livre; o banco de destino vem de destination.to)
+for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
+    etl_conf = GeobankETLConfig.from_yaml(file_path)
+
     # Params de disparo (padrão: valor do YAML ou Variable) e templates nos campos de etl_conf.
     # Precedência na execução: valor do disparo > valor do YAML > Variable
     dag_params = etl_conf.build_dag_params()

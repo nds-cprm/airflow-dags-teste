@@ -1,4 +1,4 @@
-"""Modelos da configuração do Geobank (geobank.yaml), sobre as classes base de sgb.common.airflow.models."""
+"""Modelos da configuração do Geobank (um YAML por dataset em inputs/<pasta>/), sobre as classes base de sgb.common.airflow.models."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,29 +23,28 @@ class GeobankDestination(DestinationConfig):
 
 @dataclass(kw_only=True)
 class GeobankETLConfig(ETLConfig):
-    """Configuração de uma DAG do Geobank (um item de `datasets` no geobank.yaml)."""
+    """Configuração de uma DAG do Geobank (um YAML em inputs/, mesmo formato da geoquímica)."""
     source: GeobankSource
     destination: GeobankDestination
 
     @classmethod
-    def from_dict(cls, data: dict) -> "GeobankETLConfig":
-        """Cria a configuração a partir de um item do YAML; campos faltando ou inválidos falham com mensagem clara."""
-        data = dict(data)
-        name = data.get("name", "<sem name>")
+    def from_yaml(cls, config_file) -> "GeobankETLConfig":
+        """Lê um YAML no formato da geoquímica (campos da DAG na raiz; source e destination dentro de `etl`).
+        Campos faltando ou inválidos falham na importação com mensagem clara."""
+        config_file = Path(config_file)
+
+        with open(config_file, "r") as f:
+            data = yaml.safe_load(f) or {}
 
         try:
-            source = GeobankSource(**data.pop("source"))
-            destination = GeobankDestination(**data.pop("destination"))
+            etl = data.pop("etl")
+            source = GeobankSource(**etl.pop("source"))
+            destination = GeobankDestination(**etl.pop("destination"))
 
             return cls(source=source, destination=destination, **data)
 
-        except (KeyError, TypeError, ValueError) as e:
-            raise ValueError(f"Dataset do Geobank inválido ({name}): {e}") from e
+        except KeyError as e:
+            raise ValueError(f"YAML do Geobank inválido ({config_file.name}): falta a chave {e}") from e
 
-    @classmethod
-    def load_yaml(cls, config_file) -> list["GeobankETLConfig"]:
-        """Lê todos os datasets do YAML (chave `datasets`)."""
-        with open(Path(config_file), "r") as f:
-            datasets = (yaml.safe_load(f) or {}).get("datasets") or []
-
-        return [cls.from_dict(item) for item in datasets]
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"YAML do Geobank inválido ({config_file.name}): {e}") from e

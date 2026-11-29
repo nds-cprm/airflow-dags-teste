@@ -6,7 +6,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
-from sgb.geoquimica.common import export_parquet
+from sgb.geoquimica.common.utils import export_parquet
 from sgb.common.providers.postgres.functions import get_postgres_table_colums
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
 

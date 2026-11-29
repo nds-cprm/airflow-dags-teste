@@ -4,9 +4,9 @@ from airflow.decorators import task
 from slugify import slugify
 
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
-from sgb.geoquimica.common import export_parquet
+from sgb.geoquimica.common.utils import export_parquet
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
-from sgb.geoquimica.common.utils import (
+from sgb.geoquimica.common.sanitize import (
     handle_normalized, handle_missing, NORMALIZE_VALUES
 )
 

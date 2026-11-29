@@ -1,22 +1,24 @@
-# Data cleaning constants
-SPACES_REGEX = r"\s+"
-# Segunda lista é o padrão para missings de read_csv do pandas
-MISSING_VALUES = ["", "N.A.", "<Null>"] + [" ", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null"]
-NORMALIZE_VALUES = {
-    ',': "."
-}
+import logging
+
+from pathlib import Path
+
+from sgb.common.medallion import ensure_file_exists
 
 
-# Funções para Pipes
-def handle_missing(series, extra_missing_values=[]):
-    return (
-        series.str.replace(SPACES_REGEX, "", regex=True)
-            .replace(MISSING_VALUES + extra_missing_values, None) 
-    )
+log = logging.getLogger("airflow.task")
 
-def handle_normalized(series, extra_replaces={}):
-    extra_replaces.update(NORMALIZE_VALUES)
-    
-    for key, value in extra_replaces.items():
-        series = series.str.replace(key, value)
-    return series
+
+def export_parquet(df, out_dir, filename):
+    """Grava o DataFrame em <out_dir>/<filename>. O diretório vem de
+    sgb.common.medallion (get_bronze_out_dir / get_silver_out_dir)."""
+    out_file = Path(out_dir) / filename
+
+    log.info("Exportando arquivo %s", out_file)
+
+    df.to_parquet(out_file, index=True)
+    log.info(df.info())
+
+    # Confirma que o arquivo foi realmente gravado antes de repassá-lo às próximas tasks
+    ensure_file_exists(out_file)
+
+    return out_file.as_posix()

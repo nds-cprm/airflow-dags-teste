@@ -8,15 +8,23 @@ NORMALIZE_VALUES = {
 
 
 # Funções para Pipes
-def handle_missing(series, extra_missing_values=[]):
+def handle_missing(series, extra_missing_values=(), missing_values=MISSING_VALUES, spaces_regex=SPACES_REGEX):
+    """Remove espaços e troca valores ausentes por None.
+
+    missing_values substitui a lista padrão (MISSING_VALUES) quando o dataset tem regras próprias;
+    extra_missing_values é acrescentado à lista em uso.
+    """
     return (
-        series.str.replace(SPACES_REGEX, "", regex=True)
-            .replace(MISSING_VALUES + extra_missing_values, None) 
+        series.str.replace(spaces_regex, "", regex=True)
+            .replace(list(missing_values) + list(extra_missing_values), None)
     )
 
-def handle_normalized(series, extra_replaces={}):
-    extra_replaces.update(NORMALIZE_VALUES)
-    
-    for key, value in extra_replaces.items():
+
+def handle_normalized(series, extra_replaces=None):
+    """Aplica as substituições de NORMALIZE_VALUES e, depois, as de extra_replaces (sem alterar nenhum dos dois)."""
+    replaces = {**NORMALIZE_VALUES, **(extra_replaces or {})}
+
+    for key, value in replaces.items():
         series = series.str.replace(key, value)
+
     return series

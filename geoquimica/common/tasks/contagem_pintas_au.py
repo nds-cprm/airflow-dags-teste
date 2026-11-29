@@ -6,9 +6,18 @@ from slugify import slugify
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common.utils import export_parquet
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
+from sgb.geoquimica.common.sanitize import handle_missing
 
 
 log = logging.getLogger("airflow.task")
+
+
+# Aqui 0 e "ND" também são tratados como ausentes
+MISSING_VALUES_PINTAS = [
+    "ND", "", "N.A.", 0, "0", " ", "#N/A", "#N/A N/A", "#NA", "-1.#IND", 
+    "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", 
+    "NULL", "NaN", "None", "n/a", "nan", "null"
+]
 
 
 @task()
@@ -16,31 +25,11 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     import pandas as pd
 
     # Data cleaning constants
-    spaces_regex = r"\s"
-
-    missing_values = [
-        "ND", "", "N.A.", 0, "0", " ", "#N/A", "#N/A N/A", "#NA", "-1.#IND", 
-        "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", 
-        "NULL", "NaN", "None", "n/a", "nan", "null"
-    ]
-
     humanized_columns = {
         "ouro_0_5_mm": "ouro (<0,5mm)",
         "ouro_0_5_1_mm": "ouro (0,5 a 1mm)",
         "ouro_1_mm": "ouro (>1mm)"
     }
-
-    # Pipes
-    def handle_missing(series, extra_missing_values=[]):
-        return (
-            series.str.replace(spaces_regex, "", regex=True)
-                .replace(missing_values + extra_missing_values, None) 
-        )
-
-    # def handle_normalized(series, replaces={}):
-    #     for key, value in replaces.items():
-    #         series = series.str.replace(key, value)
-    #     return series
 
     # Ler dados bronze
     df = pd.read_parquet(ensure_file_exists(dataset))        
@@ -65,10 +54,8 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
             .rename_axis(etl.destination.assayTable.indexColumns)
             .rename(valueColumn)
             # handle missing data on values
-            .pipe(handle_missing)
+            .pipe(handle_missing, missing_values=MISSING_VALUES_PINTAS)
             .dropna()
-            # # normalize values  qualificators
-            # .pipe(handle_normalized, normalize_values)
     )
 
     # Index tem que ser único

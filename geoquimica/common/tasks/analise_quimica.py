@@ -6,9 +6,19 @@ from slugify import slugify
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.geoquimica.common.utils import export_parquet
 from sgb.geoquimica.common.models import GeoquimicaETLConfig
+from sgb.geoquimica.common.sanitize import handle_missing, handle_normalized
 
 
 log = logging.getLogger("airflow.task")
+
+
+# Aqui "NA", "N.A." e "ND" são resultados válidos (não analisado): não podem virar ausentes, por isso a lista própria
+MISSING_VALUES_QUIMICA = ["", " ", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "NULL", "NaN", "None", "n/a", "nan", "null"]
+NORMALIZE_VALUES_QUIMICA = {
+    ',': ".",
+    "-": "<",
+    "<.": "<0.",
+}
 
 
 @task
@@ -16,30 +26,10 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
     import pandas as pd
 
     # Data cleaning constants
-    spaces_regex = r"\s+"
     values_match_regex = r"^([<>]?)(\d+\.?\d*)$"
     insufficient_regex = r"^(I[\.]?S[\.]?)$"
     not_analyzed_regex = r"^(N[\.]?[AD]{1}[\.]?)$"
 
-    missing_values = [""] + [" ", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN", "NULL", "NaN", "None", "n/a", "nan", "null"]
-    normalize_values = {
-        ',': ".",
-        "-": "<",
-        "<.": "<0.",
-    }
-
-    # Pipes
-    def handle_missing(series, extra_missing_values=[]):
-        return (
-            series.str.replace(spaces_regex, "", regex=True)
-                .replace(missing_values + extra_missing_values, None) 
-        )
-
-    def handle_normalized(series, replaces={}):
-        for key, value in replaces.items():
-            series = series.str.replace(key, value)
-        return series
-        
     # Primeiras limpezas
     # index_names = [col.name for col in (assay_sample_column, assay_analyte_column)]
     # value_name = f"{assay_value_column.name}_{assay_qualif_column.name}"
@@ -70,10 +60,10 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
             .rename_axis(index_columns_axis)
             .rename(valueColumns_join)
             # handle missing data on values
-            .pipe(handle_missing)
+            .pipe(handle_missing, missing_values=MISSING_VALUES_QUIMICA)
             .dropna()
             # normalize values  qualificators
-            .pipe(handle_normalized, normalize_values)
+            .pipe(handle_normalized, NORMALIZE_VALUES_QUIMICA)
     )
 
     # Tratamento de index
@@ -132,7 +122,7 @@ def sanitize_assay_dataset(dataset, assay_cols, etl: GeoquimicaETLConfig, **kwar
         .assign(
             **{
                 _value_col: lambda df: pd.to_numeric(df[_value_col].fillna(0), errors="raise"),
-                _qualif_col: lambda df: df[_qualif_col].pipe(handle_missing).astype("category")
+                _qualif_col: lambda df: df[_qualif_col].pipe(handle_missing, missing_values=MISSING_VALUES_QUIMICA).astype("category")
             }
         )
         .drop(

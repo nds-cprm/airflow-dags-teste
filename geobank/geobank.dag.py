@@ -8,6 +8,7 @@ from airflow.providers.oracle.hooks.oracle import OracleHook
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 # from airflow.providers.smtp.operators.smtp import EmailOperator
 from pathlib import Path
+import yaml
 
 from sgb.common.defaults import default_args
 from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
@@ -16,162 +17,32 @@ from sgb.common.medallion import ensure_file_exists, get_bronze_out_dir, get_sil
 log = logging.getLogger("airflow.task")
 
 
-# TODO: Trocar por JSON ou YAML carregado de arquivo
-geobank_tables = {
-    "aflora": {
-        "dag": {
-            # "name": "geobank_aflora",
-            # "schedule_interval": None,
-            "args": {
-                "description": "AFLOra",
-                "tags": ['geobank', 'ESRI', 'geologia', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "aflora", "table": "af_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "aflora_af_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    },
-    "petro": {
-        "dag": {
-            "name": None,
-            "args": {
-                "tags": ['geobank', 'ESRI', 'geologia', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "petrografia", "table": "pet_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "petrografia_pet_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    },
-    "recmin": {
-        "dag": {
-            "name": None,
-            "args": {
-                "tags": ['geobank', 'ESRI', 'recursos minerais', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "recmin", "table": "rm_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "recmin_rm_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    },
-    "paleo": {
-        "dag": {
-            "name": None,
-            "args": {
-                "tags": ['geobank', 'ESRI', 'geologia', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "paleo", "table": "pl_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "paleo_pl_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    },
-    "geocron": {
-        "dag": {
-            "name": None,
-            "args": {
-                "tags": ['geobank', 'ESRI', 'geologia', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "geocronologia", "table": "gr_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "geocronologia_gr_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    },
-    "lito": {
-        "dag": {
-            "name": None,
-            "args": {
-                "tags": ['geobank', 'ESRI', 'geologia', 'oracle'],
-            },
-        },
-        "src": { 
-            "connection": None,  # TODO: Permitir a sobrescita de connections
-            "main": {"schema": "litoestratigrafia", "table": "ue_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        },
-        "dst": { 
-            "connection": None,
-            "main": {"schema": "geobank", "table": "litoestratigrafia_ue_layer"},
-            "related": [
-                # {"schema": "aflora", "table": "af_layer"}
-            ]
-        }
-    }
-}
+REQUIRED_KEYS = ("name", "source", "destination")
 
 
-for config_name, config in geobank_tables.items():
-    # dag name and args
-    dag_id = config_name
-    dag_args = {}
-    schedule_interval = None
+def load_geobank_config(config_file):
+    """Lê o YAML de datasets do Geobank e valida as chaves obrigatórias."""
+    with open(config_file, "r") as f:
+        datasets = (yaml.safe_load(f) or {}).get("datasets") or []
 
-    if "dag" in config:
-        dag_id = config["dag"].get('name', config_name) or config_name
+    for item in datasets:
+        missing = [key for key in REQUIRED_KEYS if key not in item]
+        assert not missing, f"Dataset do Geobank sem as chaves {missing}: {item}"
 
-        dag_args = config["dag"].get("args", dag_args) or dag_args
-        assert isinstance(dag_args, dict)
+        for part in ("source", "destination"):
+            assert {"schema", "table"} <= set(item[part]), f"'{part}' precisa de schema e table: {item}"
 
-        schedule_interval = config["dag"].get("schedule_interval", schedule_interval) or schedule_interval
+    return datasets
+
+
+for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
+    dag_id = config["name"]
+    dag_args = {k: config[k] for k in ("description", "tags") if config.get(k)}
+    schedule = config.get("schedule")
 
     @dag(
         dag_id=dag_id,
-        schedule_interval=schedule_interval,
+        schedule=schedule,
         default_args=default_args,
         **dag_args
     )
@@ -451,8 +322,8 @@ for config_name, config in geobank_tables.items():
 
         # call tasks - Add values from dict here
         # TODO: Check if this key exists and raise exception on dag analysis
-        src_schema, src_table = config["src"]["main"]["schema"], config["src"]["main"]["table"]
-        dst_schema, dst_table = config["dst"]["main"]["schema"], config["dst"]["main"]["table"]
+        src_schema, src_table = config["source"]["schema"], config["source"]["table"]
+        dst_schema, dst_table = config["destination"]["schema"], config["destination"]["table"]
 
         dataset = extract_sde_feature_classes(src_schema, src_table)
         results = analyze_dataset(dataset)
@@ -460,7 +331,7 @@ for config_name, config in geobank_tables.items():
         write_postgres(cleaned_dataset, schema=dst_schema, table=dst_table)
 
     # call dag
-    geobank_etl()
+    globals()[dag_id] = geobank_etl()
 
 
 # if __name__ == '__main__':

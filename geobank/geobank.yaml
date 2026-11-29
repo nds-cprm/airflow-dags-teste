@@ -1,0 +1,34 @@
+# Datasets do Geobank (Oracle/SDE -> Postgres). Cada item gera uma DAG com o id em 'name'.
+# Para incluir um dataset, acrescente um item aqui; não é preciso alterar a DAG.
+datasets:
+- name: aflora
+  description: AFLOra
+  tags: [geobank, ESRI, geologia, oracle]
+  schedule: null
+  source: {schema: aflora, table: af_layer}
+  destination: {schema: geobank, table: aflora_af_layer}
+- name: petro
+  tags: [geobank, ESRI, geologia, oracle]
+  schedule: null
+  source: {schema: petrografia, table: pet_layer}
+  destination: {schema: geobank, table: petrografia_pet_layer}
+- name: recmin
+  tags: [geobank, ESRI, recursos minerais, oracle]
+  schedule: null
+  source: {schema: recmin, table: rm_layer}
+  destination: {schema: geobank, table: recmin_rm_layer}
+- name: paleo
+  tags: [geobank, ESRI, geologia, oracle]
+  schedule: null
+  source: {schema: paleo, table: pl_layer}
+  destination: {schema: geobank, table: paleo_pl_layer}
+- name: geocron
+  tags: [geobank, ESRI, geologia, oracle]
+  schedule: null
+  source: {schema: geocronologia, table: gr_layer}
+  destination: {schema: geobank, table: geocronologia_gr_layer}
+- name: lito
+  tags: [geobank, ESRI, geologia, oracle]
+  schedule: null
+  source: {schema: litoestratigrafia, table: ue_layer}
+  destination: {schema: geobank, table: litoestratigrafia_ue_layer}

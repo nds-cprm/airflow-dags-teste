@@ -7,7 +7,8 @@ from airflow.providers.microsoft.mssql.hooks.mssql import MsSqlHook
 from pathlib import Path
 
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
-from sgb.common.airflow.settings import get_read_chunksize, get_siagas_connection, parse_chunksize
+from sgb.common.airflow.models import ETLConfig
+from sgb.common.airflow.settings import get_siagas_connection
 from sgb.common.utils.medallion import get_bronze_out_dir, get_silver_out_dir
 
 
@@ -35,7 +36,7 @@ def calc_hash(in_file, algorithm="md5", chunksize=8192):
     return f"{algorithm}:{_hash.hexdigest()}"
 
 
-def extract_data_from_siagas(chunksize=None, **kwargs):
+def extract_data_from_siagas(etl: ETLConfig, **kwargs):
     hook = _get_mssql_hook()
     dataset_name = "siagas"
 
@@ -54,8 +55,8 @@ def extract_data_from_siagas(chunksize=None, **kwargs):
     ]
     
     dtype = {col: "category" for col in category_columns}
-    # chunksize chega renderizado do param read_chunksize; sem ele, vale a Variable GEOSGB_READ_CHUNKSIZE
-    chunksize = get_read_chunksize() if chunksize is None else parse_chunksize(chunksize, "param read_chunksize")
+    # chunksize já renderizado do param read_chunksize (ver ETLConfig.build_dag_params)
+    chunksize = etl.source.get_chunksize()
 
     if chunksize:
         logger.info("Leitura em blocos de %s linhas", chunksize)

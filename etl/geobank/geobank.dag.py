@@ -6,63 +6,33 @@ from airflow.exceptions import AirflowFailException #, AirflowSkipException
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 # from airflow.providers.smtp.operators.smtp import EmailOperator
 from pathlib import Path
-import yaml
 
 from sgb.common.airflow.defaults import default_args
 from sgb.common.airflow.providers.oracle.engine import get_oracle_engine
 from sgb.common.airflow.settings import (
-    DESTINATION_DATABASES, get_default_srid, get_destination_connection, get_feature_id_field_name,
-    get_geobank_connection, get_geometry_field_name, get_read_chunksize, parse_chunksize,
-)
-from sgb.common.airflow.params import (
-    DESTINATION_CONNECTION_TEMPLATE, READ_CHUNKSIZE_TEMPLATE, etl_params,
+    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name,
 )
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
+from sgb.etl.geobank.models import GeobankETLConfig
 
 
 log = logging.getLogger("airflow.task")
 
 
-REQUIRED_KEYS = ("name", "source", "destination")
-
-
-def load_geobank_config(config_file):
-    """Lê o YAML de datasets do Geobank e valida as chaves obrigatórias."""
-    with open(config_file, "r") as f:
-        datasets = (yaml.safe_load(f) or {}).get("datasets") or []
-
-    for item in datasets:
-        missing = [key for key in REQUIRED_KEYS if key not in item]
-        assert not missing, f"Dataset do Geobank sem as chaves {missing}: {item}"
-
-        for part in ("source", "destination"):
-            assert {"schema", "table"} <= set(item[part]), f"'{part}' precisa de schema e table: {item}"
-
-        parse_chunksize(item["source"].get("chunksize"), f"source.chunksize de {item['name']}")  # valida o YAML
-
-        to = item["destination"].get("to")
-        assert to in DESTINATION_DATABASES, f"destination.to de {item['name']} deve ser um de {DESTINATION_DATABASES}, recebido: {to!r}"
-
-    return datasets
-
-
-for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
-    dag_id = config["name"]
-    dag_args = {k: config[k] for k in ("description", "tags") if config.get(k)}
-    schedule = config.get("schedule")
-
-    # Padrão dos params: valor do YAML ou Variable. Precedência na execução: disparo > YAML > Variable
-    dag_params = etl_params(
-        config["destination"]["to"], config["destination"].get("connectionName"), config["source"].get("chunksize"),
-    )
+for etl_conf in GeobankETLConfig.load_yaml(Path(__file__).parent / "geobank.yaml"):
+    # Params de disparo (padrão: valor do YAML ou Variable) e templates nos campos de etl_conf.
+    # Precedência na execução: valor do disparo > valor do YAML > Variable
+    dag_params = etl_conf.build_dag_params()
 
     @dag(
-        dag_id=dag_id,
-        schedule=schedule,
+        dag_id=etl_conf.name,
+        schedule=etl_conf.schedule,
+        description=etl_conf.description,
+        tags=etl_conf.tags,
         default_args=default_args,
         params=dag_params,
-        **dag_args
+        **etl_conf.dagArgs
     )
     def geobank_etl():
         """
@@ -72,18 +42,13 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         alias = DatasetAlias("geobank")
 
         @task
-        def extract_sde_feature_classes(schema, table, chunksize=None, **kwargs):
-            """
-            _summary_
-
-            Args:
-                connection (_type_): _description_
-                schema (_type_): _description_
-                table (_type_): _description_
+        def extract_sde_feature_classes(etl: GeobankETLConfig, **kwargs):
+            """Lê a feature class de origem (etl.source) do Oracle e grava um GeoParquet na camada bronze.
 
             Returns:
-                path with a parquet file with checksum (?)
+                caminho do GeoParquet
             """
+            schema, table = etl.source.schema, etl.source.table
             import geopandas as gpd
             from sqlalchemy import MetaData
 
@@ -114,8 +79,8 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             dst_geom_name = get_geometry_field_name()
 
             read_kwargs = {"geom_col": src_geom_col.name, "crs": src_geom_col.type.srid}
-            # chunksize chega renderizado do param read_chunksize; sem ele, vale a Variable
-            chunksize = get_read_chunksize() if chunksize is None else parse_chunksize(chunksize, "param read_chunksize")
+            # chunksize já renderizado do param read_chunksize (ver build_dag_params)
+            chunksize = etl.source.get_chunksize()
 
             with src_engine.connect() as conn:
                 logging.info("Carregando dados do Oracle em GeoDataFrame...")
@@ -292,7 +257,7 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
         
 
         @task(outlets=[alias])
-        def write_postgres(dataset, table, schema="public", connection=None, to="dgm", **kwargs):
+        def write_postgres(dataset, etl: GeobankETLConfig, **kwargs):
             # write tables, vaccum and reindex
             import geopandas as gpd
             from datetime import datetime
@@ -302,9 +267,9 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
             geodata = gpd.read_file(ensure_file_exists(dataset), driver="GPKG", layer="valid")
 
             # postgres
-            # connection chega renderizado do param destination_connection; sem ele, vale a Connection padrão de `to`
-            conn_name = connection or get_destination_connection(to)
-            assert "{{" not in conn_name, f"Template de Connection não renderizado: {conn_name}"
+            # Destino: etl.destination, com a Connection já renderizada do param destination_connection
+            schema, table = etl.destination.schema, etl.destination.table
+            conn_name = etl.destination.get_connection_name()
             hook = PostgresHook(postgres_conn_id=conn_name)
             conn = hook.get_connection(conn_name)
 
@@ -336,21 +301,14 @@ for config in load_geobank_config(Path(__file__).parent / "geobank.yaml"):
                 }
             )
 
-        # call tasks - Add values from dict here
-        # TODO: Check if this key exists and raise exception on dag analysis
-        src_schema, src_table = config["source"]["schema"], config["source"]["table"]
-        dst_schema, dst_table = config["destination"]["schema"], config["destination"]["table"]
-
-        dataset = extract_sde_feature_classes(src_schema, src_table, chunksize=READ_CHUNKSIZE_TEMPLATE)
+        # As tasks recebem etl_conf; o Airflow renderiza os templates de source/destination na execução
+        dataset = extract_sde_feature_classes(etl_conf)
         results = analyze_dataset(dataset)
-        cleaned_dataset = clean_dataset(results['dataset'], results['analysis_results'])    
-        write_postgres(
-            cleaned_dataset, schema=dst_schema, table=dst_table,
-            connection=DESTINATION_CONNECTION_TEMPLATE, to=config["destination"]["to"],
-        )
+        cleaned_dataset = clean_dataset(results['dataset'], results['analysis_results'])
+        write_postgres(cleaned_dataset, etl_conf)
 
     # call dag
-    globals()[dag_id] = geobank_etl()
+    globals()[etl_conf.name] = geobank_etl()
 
 
 # if __name__ == '__main__':

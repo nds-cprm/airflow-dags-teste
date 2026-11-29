@@ -1,14 +1,10 @@
 import yaml
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, Sequence, Union, get_args
+from typing import Optional, Sequence, Union
 from warnings import warn
 
-from sgb.common.airflow.settings import get_destination_connection, get_read_chunksize, parse_chunksize
-
-
-# Bancos de destino aceitos em destination.to
-DestinationDatabase = Literal["dgm", "dht"]
+from sgb.common.airflow.models import DestinationConfig, ETLConfig, SourceConfig
 
 
 @dataclass(kw_only=True)
@@ -23,29 +19,14 @@ class TimestampColumn:
     format: str = "%d/%m/%Y"
 
 @dataclass(kw_only=True)
-class SourceETL:
-    # chunksize pode virar o template "{{ params.read_chunksize }}" (definido pela DAG), renderizado pelo Airflow
-    template_fields = ("chunksize",)
-
-    schema: str
-    table: str
+class SourceETL(SourceConfig):
+    """Origem da geoquímica. Herda connectionName, chunksize e get_chunksize() de SourceConfig."""
+    schema: str = field()  # obrigatório (anula o padrão None herdado)
+    table: str = field()  # obrigatório (anula o padrão None herdado)
     geometryColumn: Coordinates
     primaryKeyColumn: str = "objectid"
-    connectionName: Optional[str] = None
     timestampColumn: Sequence[TimestampColumn] = ()
     weightColumns: Optional[Sequence[str]] = ()
-    chunksize: Optional[int] = None  # linhas por bloco na leitura da origem; vazio = lê de uma vez
-
-    def __post_init__(self):
-        parse_chunksize(self.chunksize, "etl.source.chunksize")  # valida o valor do YAML
-
-    def get_chunksize(self) -> Optional[int]:
-        """Tamanho dos blocos de leitura: chunksize (já renderizado, se for template) ou, se não definido,
-        a Variable GEOSGB_READ_CHUNKSIZE. None = lê a tabela de uma vez."""
-        if self.chunksize is None:
-            return get_read_chunksize()
-
-        return parse_chunksize(self.chunksize, "etl.source.chunksize")
 
 @dataclass(kw_only=True)
 class SurveyTable:
@@ -73,50 +54,20 @@ class AssayTable:
     )
 
 @dataclass(kw_only=True)
-class DestinationETL:
-    # connectionName é definido pela DAG (não pelo YAML) e pode ser um template Jinja, como
-    # "{{ params.destination_connection }}": o Airflow renderiza os template_fields de objetos passados às tasks.
-    template_fields = ("connectionName",)
-
-    to: DestinationDatabase  # banco de destino: "dgm" ou "dht"
-    connectionName: Optional[str] = None
-    schema: str
+class DestinationETL(DestinationConfig):
+    """Destino da geoquímica. Herda to, connectionName, get_connection_name() e param() de DestinationConfig."""
+    schema: str = field()  # obrigatório (anula o padrão None herdado)
     surveyTable: SurveyTable
     assayTable: AssayTable
     weightTable: Optional[AssayTable] = None
     matViews: Sequence[str] = ()
 
-    def __post_init__(self):
-        accepted = get_args(DestinationDatabase)
-
-        if self.to not in accepted:
-            raise ValueError(f"destination.to deve ser um de {accepted}, recebido: {self.to!r}")
-
-    def get_default_connection(self) -> str:
-        """Connection padrão do banco em `to`: Variable GEOSGB_DGM_CONNECTION ou GEOSGB_DHT_CONNECTION (lida agora)."""
-        return get_destination_connection(self.to)
-
-    def get_connection_name(self) -> str:
-        """Connection de destino: connectionName (definida pela DAG, já renderizada) ou, se vazia, a padrão de `to`."""
-        conn_name = self.connectionName or self.get_default_connection()
-
-        assert "{{" not in conn_name, f"Template de Connection não renderizado: {conn_name}"
-
-        return conn_name
-
 @dataclass(kw_only=True)
-class GeoquimicaETLConfig:
-    """
-    _summary_
-    """
-    # Permite ao Airflow renderizar os templates de source e destination (ver SourceETL e DestinationETL)
-    template_fields = ("source", "destination")
+class GeoquimicaETLConfig(ETLConfig):
+    """Configuração de uma DAG da geoquímica, carregada de um YAML (from_yaml).
 
-    name: str
-    schedule: Optional[str] = None
-    description: Optional[str] = None
-    tags: list[str] = field(default_factory=list)
-    dagArgs: dict[str, Any] = field(default_factory=dict)
+    Herda de ETLConfig os campos da DAG (name, schedule, description, tags, dagArgs) e build_dag_params().
+    """
     source: SourceETL
     destination: DestinationETL
 
@@ -150,7 +101,3 @@ class GeoquimicaETLConfig:
         destination = DestinationETL(surveyTable=survey_table, assayTable=assay_table, weightTable=weight_table, **destination)
 
         return cls(source=source, destination=destination, **data)
-
-
-    
-    

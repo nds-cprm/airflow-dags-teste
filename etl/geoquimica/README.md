@@ -92,7 +92,7 @@ Ficam sob `GEOSGB_TEMP_DIR`, no layout de [common/utils/medallion.py](../../comm
 - `bronze/<dag_id>/AAAA/MM/DD/<schema>_<tabela>.parquet` (extração)
 - `silver/<dag_id>/<schema>_<tabela_destino>.parquet` (amostras, análises e pesagem)
 
-Cada task falha com `FileNotFoundError` se o arquivo da task anterior não existir. Com mais de um worker (Celery), `GEOSGB_TEMP_DIR` precisa ser um volume compartilhado.
+Cada task falha com `FileNotFoundError` se o arquivo da task anterior não existir. Com mais de um worker (Celery), `GEOSGB_TEMP_DIR` precisa ser um volume compartilhado. Os arquivos antigos são apagados pela DAG `geosgb_limpeza_temp` (ver [Manutenção](../../README.md#manutenção)).
 
 ## Como adicionar um dataset
 

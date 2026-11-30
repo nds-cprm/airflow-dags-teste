@@ -33,6 +33,30 @@ def get_temp_dir() -> Path:
     return Path(_get("GEOSGB_TEMP_DIR", "/tmp/geosgb"))
 
 
+def parse_retention_days(value, origin: str = "GEOSGB_TEMP_RETENTION_DAYS") -> int:
+    """Converte um número de dias de retenção: inteiro >= 1. Qualquer outro valor dispara ValueError citando a origem.
+
+    O mínimo de 1 dia protege os arquivos de execuções em andamento (a camada bronze é separada por dia).
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{origin} deve ser um inteiro >= 1, recebido: {value!r}")
+
+    try:
+        days = int(str(value).strip())
+    except ValueError:
+        raise ValueError(f"{origin} deve ser um inteiro >= 1, recebido: {value!r}")
+
+    if days < 1:
+        raise ValueError(f"{origin} deve ser um inteiro >= 1, recebido: {days}")
+
+    return days
+
+
+def get_temp_retention_days() -> int:
+    """GEOSGB_TEMP_RETENTION_DAYS: dias que os arquivos de GEOSGB_TEMP_DIR são mantidos antes da limpeza (padrão 7)."""
+    return parse_retention_days(_get("GEOSGB_TEMP_RETENTION_DAYS", "7"))
+
+
 def get_default_srid() -> int:
     """GEOSGB_DEFAULT_SRID: SRID de destino (padrão 4674, SIRGAS 2000)."""
     return int(_get("GEOSGB_DEFAULT_SRID", "4674"))

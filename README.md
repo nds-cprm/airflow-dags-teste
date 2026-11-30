@@ -17,7 +17,7 @@ sgb/
 │   │       ├── postgres/, mssql/   hooks e consultas auxiliares
 │   │       └── opensearch/         funções e operador de índice (sem DAG ativa)
 │   ├── utils/
-│   │   └── medallion.py            diretórios bronze/ e silver/ sob GEOSGB_TEMP_DIR
+│   │   └── medallion.py            diretórios bronze/ e silver/ sob GEOSGB_TEMP_DIR e a limpeza deles
 │   └── sqlalchemy/
 │       ├── identifiers.py          nomes de schema/tabela citados no SQL montado como texto
 │       └── sde/                    tipos e reflexão de tabelas ESRI ArcSDE (ST_Geometry)
@@ -25,6 +25,7 @@ sgb/
 │   ├── geoquimica/                 DAGs geradas a partir de YAML
 │   ├── geobank/                    Oracle/ArcSDE -> Postgres (um YAML por dataset)
 │   └── siagas/                     SQL Server -> GeoParquet
+├── maintenance/                    DAGs de manutenção (limpeza de GEOSGB_TEMP_DIR)
 ├── notebooks/                      exploração local (fora das DAGs)
 └── tests/                          teste de integridade das DAGs (ignorado pelo Airflow via .airflowignore)
 ```
@@ -89,6 +90,7 @@ Precedência na execução: **valor do disparo > valor do YAML > Variable**. Dis
 | Variable | Padrão | Getter | Efeito | Usada em |
 | --- | --- | --- | --- | --- |
 | `GEOSGB_TEMP_DIR` | `/tmp/geosgb` | `get_temp_dir()` | Raiz dos arquivos intermediários (`bronze/` e `silver/`). Com mais de um worker, deve ser um volume compartilhado. | Todos os módulos (via `medallion.py`) |
+| `GEOSGB_TEMP_RETENTION_DAYS` | `7` | `get_temp_retention_days()` | Dias que os arquivos de `GEOSGB_TEMP_DIR` são mantidos. A DAG `geosgb_limpeza_temp` apaga, todo dia, as pastas do bronze de dias anteriores e os arquivos do silver não modificados nesse período. Inteiro >= 1; outro valor falha na task. | [Manutenção](#manutenção) |
 | `GEOSGB_DEFAULT_SRID` | `4674` | `get_default_srid()` | SRID de destino (SIRGAS 2000); geometrias em outro SRID são reprojetadas. | Geobank, Siagas |
 | `GEOSGB_FEATURE_ID_FIELD_NAME` | `fid` | `get_feature_id_field_name()` | Nome da coluna de identificador no destino. | Geobank |
 | `GEOSGB_GEOMETRY_FIELD_NAME` | `geometry` | `get_geometry_field_name()` | Nome da coluna de geometria no destino. | Geobank |
@@ -136,6 +138,17 @@ Se existirem na UI, são **ignoradas**: renomeie-as.
 | `GEOSGB_SIAGAS_CONNECTION` | `SIAGAS_CONNECTION` |
 | `GEOSGB_GOLD_CONNECTION` | `GEOSGB_DGM_CONNECTION` (novo padrão: `geosgb_dgm_homolog`) |
 
+## Manutenção
+
+A DAG `geosgb_limpeza_temp` ([maintenance/limpeza_temp.dag.py](maintenance/limpeza_temp.dag.py)) roda todo dia (`@daily`) e apaga os arquivos intermediários antigos de `GEOSGB_TEMP_DIR`, com a função `cleanup_temp_dir` de [common/utils/medallion.py](common/utils/medallion.py):
+
+- **bronze** (`bronze/<dataset>/AAAA/MM/DD`): apaga as pastas de dias anteriores a hoje menos `GEOSGB_TEMP_RETENTION_DAYS` (padrão 7), pela data do caminho. Pastas fora desse layout não são tocadas e aparecem num aviso no log.
+- **silver** (`silver/<dataset>/`): o silver é sobrescrito a cada execução, então só acumula arquivos de datasets que deixaram de rodar; apaga os arquivos não modificados no período.
+- Remove as pastas que ficaram vazias. No silver, só as que também não foram modificadas no período, para não apagar a pasta que uma task em execução acabou de criar.
+- Só atua dentro de `bronze/` e `silver/`, não segue links simbólicos e falha se `GEOSGB_TEMP_DIR` não existir.
+
+No disparo manual, os params `retention_days` (vazio = Variable) e `dry_run` (só lista no log o que seria apagado) permitem simular ou usar outra retenção. Com mais de um worker, a limpeza só alcança todos os arquivos se `GEOSGB_TEMP_DIR` for um volume compartilhado, o que já é exigido pelas DAGs de ETL.
+
 ## Testes
 
 O [tests/test_dag_integrity.py](tests/test_dag_integrity.py) importa todas as DAGs e confere as convenções. Rode a partir de `dags/sgb`, com o virtualenv do Airflow (o pytest está em [tests/requirements.txt](tests/requirements.txt)):
@@ -155,9 +168,10 @@ python -m pytest tests
 | `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
 | `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
 | [tests/test_identifiers.py](tests/test_identifiers.py) | Citação de nomes no Postgres e no Oracle; os nomes dos YAMLs atuais não mudam no SQL |
+| [tests/test_temp_cleanup.py](tests/test_temp_cleanup.py) | Limpeza de `GEOSGB_TEMP_DIR`: janela de retenção, silver, `dry_run`, layout desconhecido, links simbólicos e a Variable de retenção |
 | `test_dag_parse_does_not_import_heavy_modules` | O parse das DAGs não carrega pandas, geopandas, shapely, pyarrow etc. (lista em `HEAVY_MODULES`) |
 
-Os testes por DAG são parametrizados pelos `dag_id` esperados (YAMLs mais `CODE_DAG_IDS`), por isso uma DAG que deixa de carregar aparece como falha, e não some do relatório. Não dependem do ambiente local: usam um SQLite temporário (nunca o `airflow.db` do `AIRFLOW_HOME`) e leem as Variables pelo padrão do código. Uma DAG nova definida no código (sem YAML) precisa ser acrescentada a `CODE_DAG_IDS`.
+Os testes por DAG são parametrizados pelos `dag_id` esperados (YAMLs mais `CODE_DAG_IDS`), por isso uma DAG que deixa de carregar aparece como falha, e não some do relatório. Não dependem do ambiente local: usam um SQLite temporário (nunca o `airflow.db` do `AIRFLOW_HOME`) e leem as Variables pelo padrão do código. Uma DAG nova definida no código (sem YAML) precisa ser acrescentada a `CODE_DAG_IDS` (ETL) ou `MAINTENANCE_DAG_IDS` (manutenção, sem os params de ETL).
 
 ## Como estender
 

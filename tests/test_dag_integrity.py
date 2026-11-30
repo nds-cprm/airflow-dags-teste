@@ -11,8 +11,11 @@ import yaml
 from conftest import SGB_DIR
 
 
-# DAGs definidas no código (as demais vêm de YAML)
+# DAGs de ETL definidas no código (as demais vêm de YAML)
 CODE_DAG_IDS = {"siagas"}
+
+# DAGs de manutenção (sem os params de ETL)
+MAINTENANCE_DAG_IDS = {"geosgb_limpeza_temp"}
 
 # Params de disparo criados por ETLConfig.build_dag_params()
 REQUIRED_PARAMS = {"destination_connection", "read_chunksize"}
@@ -33,7 +36,8 @@ def _yaml_dag_ids() -> dict[str, Path]:
 
 
 # Todas as DAGs esperadas, conhecidas sem importar as DAGs (parametriza os testes por DAG)
-EXPECTED_DAG_IDS = sorted(set(_yaml_dag_ids()) | CODE_DAG_IDS)
+ETL_DAG_IDS = sorted(set(_yaml_dag_ids()) | CODE_DAG_IDS)
+EXPECTED_DAG_IDS = sorted(set(ETL_DAG_IDS) | MAINTENANCE_DAG_IDS)
 
 
 # --- Importação ---
@@ -59,9 +63,9 @@ def test_yaml_names_are_unique():
 
 
 def test_no_unexpected_dags(dagbag):
-    unexpected = set(dagbag.dag_ids) - set(_yaml_dag_ids()) - CODE_DAG_IDS
+    unexpected = set(dagbag.dag_ids) - set(EXPECTED_DAG_IDS)
 
-    assert not unexpected, f"DAGs que não vêm de YAML nem estão em CODE_DAG_IDS: {sorted(unexpected)}"
+    assert not unexpected, f"DAGs que não vêm de YAML nem estão em CODE_DAG_IDS/MAINTENANCE_DAG_IDS: {sorted(unexpected)}"
 
 
 # --- Convenções de cada DAG ---
@@ -102,6 +106,9 @@ def test_tasks_have_retries_and_timeout(dag):
 
 
 def test_dag_has_trigger_params(dag):
+    if dag.dag_id in MAINTENANCE_DAG_IDS:
+        pytest.skip("DAG de manutenção: sem os params de ETL")
+
     missing = REQUIRED_PARAMS - set(dag.params.keys())
 
     assert not missing, f"{dag.dag_id}: params ausentes: {missing}"
@@ -146,7 +153,7 @@ def test_dag_parse_does_not_import_heavy_modules():
     import subprocess
     import sys
 
-    dag_files = sorted(str(p) for p in SGB_DIR.glob("etl/*/*.dag.py"))
+    dag_files = sorted(str(p) for p in SGB_DIR.glob("**/*.dag.py") if "tests" not in p.parts)
     proc = subprocess.run(
         [sys.executable, "-c", _PARSE_PROBE, str(SGB_DIR.parent), ",".join(HEAVY_MODULES), *dag_files],
         capture_output=True, text=True, check=False,

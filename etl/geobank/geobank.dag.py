@@ -13,6 +13,7 @@ from sgb.common.airflow.settings import (
     get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name,
 )
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
+from sgb.common.sqlalchemy.identifiers import qualified_name
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
 from sgb.etl.geobank.models import GeobankETLConfig
 
@@ -282,7 +283,8 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
             # Se a carga falhar, o rollback preserva os dados anteriores.
             with hook.get_sqlalchemy_engine().connect() as c:
                 with c.begin():
-                    c.execute(text(f"TRUNCATE TABLE {schema}.{table};"))
+                    dst_table = qualified_name(c, schema, table)
+                    c.execute(text(f"TRUNCATE TABLE {dst_table};"))
 
                     geodata.to_postgis(
                         table,
@@ -294,7 +296,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
                         chunksize=5000
                     )
 
-                    c.execute(text(f"ANALYZE {schema}.{table};"))
+                    c.execute(text(f"ANALYZE {dst_table};"))
 
             # Dataset event: só é registrado após a carga concluída com sucesso
             outlet_events = kwargs["outlet_events"]

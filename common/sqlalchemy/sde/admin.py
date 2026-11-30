@@ -13,13 +13,15 @@ log = logging.getLogger("airflow.task")
 def setup_ddl_event_listeners():
     @event.listens_for(Table, "column_reflect")
     def column_reflect(inspector, table, column_info):
-        table_name = table.fullname
-        col_name = column_info["name"]
         col_type = column_info["type"]
 
         # Específico para ST_Geometry
         if type(col_type) is STGeometry: 
             conn = inspector.bind
+            # Nomes citados pelo dialeto (format_table já inclui o schema); usados como texto nas consultas abaixo
+            preparer = conn.dialect.identifier_preparer
+            table_name = preparer.format_table(table)
+            col_name = preparer.quote(column_info["name"])
 
             # primeiro verifica se tem registros na tabela.
             log.info("Retrieving if it has rows...")

@@ -19,7 +19,7 @@ class SDEProperties:
     is_replicated: bool 
 
     def get_version(self):
-        return f"ArcSDE: %s.%s.%s" & self.version
+        return "ArcSDE: %s.%s.%s" % self.version
     
 
 class SDETable(Table):

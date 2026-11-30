@@ -3,6 +3,7 @@ import logging
 from airflow.decorators import task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
+from sgb.common.sqlalchemy.identifiers import qualified_name, split_qualified_name
 from sgb.common.utils.medallion import ensure_file_exists
 from sgb.etl.geoquimica.common.models import GeoquimicaETLConfig
 
@@ -49,7 +50,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             # Truncar tabelas
             log.info("Truncando tabelas...")
             conn.execute(
-                text('TRUNCATE TABLE %s.%s CASCADE;' % (etl.destination.schema, etl.destination.surveyTable.name))
+                text(f"TRUNCATE TABLE {qualified_name(conn, etl.destination.schema, etl.destination.surveyTable.name)} CASCADE;")
             )
             
             # 'to_postgis' não funciona com method. Ver como fazer isso com 'to_sql' tradicional
@@ -129,13 +130,12 @@ def refresh_matviews(etl: GeoquimicaETLConfig, **kwargs):
 
             for item in matviews:
                 # "schema.view" ou só "view" (schema public)
-                schema, _, matview = item.rpartition(".")
-                qualified_name = f"{schema or 'public'}.{matview}"
+                matview = qualified_name(conn, *split_qualified_name(item, default_schema="public"))
 
-                log.info("Atualizando a materialized view %s...", qualified_name)
+                log.info("Atualizando a materialized view %s...", matview)
                 # O REFRESH (sem CONCURRENTLY) reescreve a view e reconstrói os índices: não precisa de REINDEX.
                 # As estatísticas não são atualizadas por ele, por isso o ANALYZE.
-                conn.execute(text(f"REFRESH MATERIALIZED VIEW {qualified_name};"))
-                conn.execute(text(f"ANALYZE {qualified_name};"))
+                conn.execute(text(f"REFRESH MATERIALIZED VIEW {matview};"))
+                conn.execute(text(f"ANALYZE {matview};"))
 
     log.info("%s materialized views atualizadas", len(matviews))

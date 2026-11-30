@@ -1,6 +1,3 @@
-import logging
-
-
 # from airflow.datasets import Dataset, DatasetAlias
 from airflow.decorators import dag
 # from airflow.exceptions import AirflowFailException, AirflowSkipException
@@ -13,8 +10,6 @@ from sgb.etl.geoquimica.common.tasks.common import extract_bronze_table, sanitiz
 from sgb.etl.geoquimica.common.tasks.load import write_postgres
 from sgb.etl.geoquimica.common.tasks.analise_quimica import sanitize_assay_dataset
 
-
-log = logging.getLogger("airflow.task")
 
 
 # O banco de destino de cada DAG vem de destination.to no YAML ("dgm" ou "dht")

@@ -9,7 +9,7 @@ from sgb.common.airflow.settings import get_geobank_connection
 from sgb.common.utils.medallion import get_bronze_out_dir #, get_silver_out_dir 
 
 
-logger = logging.getLogger("airflow.task")
+log = logging.getLogger("airflow.task")
 
 
 def _get_oracle_hook(**kwargs) -> GeoPandasOracleHook:
@@ -22,7 +22,7 @@ def _get_oracle_hook(**kwargs) -> GeoPandasOracleHook:
     # https://python-oracledb.readthedocs.io/en/latest/api_manual/defaults.html
     for k, v in kwargs.items():
         if getattr(oracledb.defaults, k):
-            logger.info("Definindo comportamentos para a conexão do Oracle: %s=%s", k, v)
+            log.info("Definindo comportamentos para a conexão do Oracle: %s=%s", k, v)
             setattr(oracledb.defaults, k, v)
 
     return hook
@@ -51,7 +51,7 @@ def extract_sql_query_to_gpkg(
 
     # Inicia a gravação do geopackage
     if out_file.exists() and not overwrite:
-        logger.warning("O dataset solicitado já existe: %s", out_file)
+        log.warning("O dataset solicitado já existe: %s", out_file)
 
     else:
         rows_written = 0
@@ -64,7 +64,7 @@ def extract_sql_query_to_gpkg(
         }
 
         if overwrite:
-            logger.warning("Sobrescrevendo o dataset: %s", out_file)
+            log.warning("Sobrescrevendo o dataset: %s", out_file)
 
         if parameters:
             chunk_kwargs["parameters"] = parameters
@@ -92,7 +92,7 @@ def extract_sql_query_to_gpkg(
 
             rows_written += chunk_df.shape[0]
         
-        logger.info("GeoDataFrame criado! Foram salvos %s registros", rows_written)
+        log.info("GeoDataFrame criado! Foram salvos %s registros", rows_written)
 
     # return out_file.as_posix()
 

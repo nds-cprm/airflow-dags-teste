@@ -7,7 +7,7 @@ from sqlalchemy import Table, text
 from .types import STGeometry
 
 
-log = logging.getLogger("geosgb.utils.schema")
+log = logging.getLogger("airflow.task")
 
 
 @dataclass

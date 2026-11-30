@@ -7,7 +7,7 @@ from sqlalchemy import text, event, Table
 from .types import STGeometry
 
 
-log = logging.getLogger("geosgb.utils.admin")
+log = logging.getLogger("airflow.task")
 
 
 def setup_ddl_event_listeners():

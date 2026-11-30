@@ -70,9 +70,9 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
                 src_table = SDETable(table, src_metadata, autoload_with=src_engine)
                 log.info("Tabela refletida com sucesso")
 
-            except Exception as e:
-                logging.error("Não foi possível refletir a tabela <%s.%s>: %s", schema, table, str(e))
-                raise e
+            except Exception:
+                log.exception("Não foi possível refletir a tabela <%s.%s>", schema, table)
+                raise
             
             # Metadados da tabela
             src_pk_col = src_table.sde.rowid_name
@@ -87,10 +87,10 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
             chunksize = etl.source.get_chunksize()
 
             with src_engine.connect() as conn:
-                logging.info("Carregando dados do Oracle em GeoDataFrame...")
+                log.info("Carregando dados do Oracle em GeoDataFrame...")
 
                 if chunksize:
-                    logging.info("Leitura em blocos de %s linhas", chunksize)
+                    log.info("Leitura em blocos de %s linhas", chunksize)
                     geodata = read_sql_in_chunks(gpd.read_postgis, str(src_table.select()), conn, chunksize, **read_kwargs)
 
                 else:
@@ -104,27 +104,27 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
                 )
 
                 if "MULTI" in src_geom_col.type.geometry_type.upper():
-                    logging.info("Detectado MULTI: Forçar a conversão de SingleParts para MultiParts usando a função collect do GeoPandas")
+                    log.info("Detectado MULTI: Forçar a conversão de SingleParts para MultiParts usando a função collect do GeoPandas")
                     
                     geodata[dst_geom_name] = geodata[dst_geom_name].apply(
                         lambda geom: gpd.tools.collect([geom], multi=True)
                     )
 
-                logging.info("Dados carregados em GeoDataFrame")
+                log.info("Dados carregados em GeoDataFrame")
 
             # Gravar em parquet 
             dataset_name = f"geobank_{schema}_{table}"
             out_parquet = get_bronze_out_dir(dataset_name) / f"{dataset_name}.parquet"
 
             try:
-                logging.info("Exportando para GeoParquet...")
+                log.info("Exportando para GeoParquet...")
                 out_parquet.parent.mkdir(parents=True, exist_ok=True)
                 geodata.to_parquet(out_parquet , index=True)
-                logging.info("Exportação concluída")
+                log.info("Exportação concluída")
 
-            except Exception as e:
-                logging.warning("Problema na exportação do GeoParquet: %s", str(e))
-                raise e
+            except Exception:
+                log.exception("Problema na exportação do GeoParquet %s", out_parquet)
+                raise
 
             return out_parquet.as_posix()
             
@@ -147,22 +147,22 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
             
             # Checar chaves primárias duplicadas
             fid_is_duplicated = not geodata.index.is_unique
-            logging.info("Checando duplicidade de FIDs: %s", fid_is_duplicated)
+            log.info("Checando duplicidade de FIDs: %s", fid_is_duplicated)
             if fid_is_duplicated:
                 raise AirflowFailException("O dataset contém FIDs duplicados. Abortar tarefa!")
             
             # Checar tipo de geometria
-            logging.info("Tipo de geometria identificada: %s", ",".join(set(geodata[geom_col].geom_type.tolist())))
+            log.info("Tipo de geometria identificada: %s", ",".join(set(geodata[geom_col].geom_type.tolist())))
             
             # checar projeção do dado de origem
             src_crs = geodata[geom_col].crs
             dst_crs = CRS.from_epsg(get_default_srid())
             crs_is_different = src_crs != dst_crs
             
-            logging.info("SRID de origem: %s", src_crs.to_epsg())
+            log.info("SRID de origem: %s", src_crs.to_epsg())
 
             if crs_is_different:
-                logging.warning(
+                log.warning(
                     "o SRID de destino <%s> é diferente do SRID de origem <%s>. O dataset será reprojetado para o SRID de destino", 
                     dst_crs.to_epsg(), 
                     src_crs.to_epsg()
@@ -170,10 +170,10 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
             # checar estruturas de geometria
             has_empty_geometry = bool(geodata[geom_col].is_empty.any())
-            logging.info("Há ocorrência de geometrias vazias? %s", has_empty_geometry)
+            log.info("Há ocorrência de geometrias vazias? %s", has_empty_geometry)
 
             has_invalid_geometry = not geodata[geom_col].is_valid.all()
-            logging.info("Há ocorrência de geometrias inválidas? %s", has_invalid_geometry)
+            log.info("Há ocorrência de geometrias inválidas? %s", has_invalid_geometry)
 
             # Verificar ocorrência de Nullbytes em atrbutos
             has_null_byte_str = False
@@ -182,7 +182,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
                 col_has_null_byte_str = bool(geodata[col].str.contains(null_byte_str, regex=False, na=False).any())
 
                 if col_has_null_byte_str:
-                    logging.warning("A coluna <%s> contém Null Bytes <\x00> na cadeia de caracteres.", col)
+                    log.warning("A coluna <%s> contém Null Bytes (\\x00) na cadeia de caracteres.", col)
 
                 # Acumula entre colunas: basta uma coluna com null byte
                 has_null_byte_str = has_null_byte_str or col_has_null_byte_str
@@ -217,45 +217,45 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
             # Tratamento de Null Bytes
             if has_null_byte_str: 
-                logging.warning("Removendo null bytes <%s> das colunas de texto...", null_byte_str)
+                log.warning("Removendo null bytes (%r) das colunas de texto...", null_byte_str)
                 str_cols = geodata.select_dtypes(include="object").columns
                 geodata[str_cols] = geodata[str_cols].apply(lambda x: x.str.replace(null_byte_str, "", regex=False))
             
             # Tratamento de CRS
             if crs_is_different:            
                 epsg = get_default_srid()
-                logging.warning("Reprojetando o dataset para o CRS %s.", epsg) 
+                log.warning("Reprojetando o dataset para o CRS %s.", epsg) 
                 geodata.to_crs(epsg=epsg, inplace=True)
             
             # Geometrias vazias
             if has_empty_geometry:
-                logging.warning("O dataset possui geometrias vazias: O banco de dados de destino não pode possuir restrição de NOT NULL")
+                log.warning("O dataset possui geometrias vazias: O banco de dados de destino não pode possuir restrição de NOT NULL")
 
             # Geometrias inválidas (GEOS/Shapely)
             if has_invalid_geometry:
                 geom_col = geodata.active_geometry_name                        
                 geometry_invalid_reason = geodata[~geodata[geom_col].is_valid][geom_col].is_valid_reason()
 
-                logging.warning("O dataset possui %s registros com geometrias inválidas.", geometry_invalid_reason.size)
+                log.warning("O dataset possui %s registros com geometrias inválidas.", geometry_invalid_reason.size)
                 geometry_invalid_reason.to_file(out_gpkg, driver='GPKG', index=True, layer="invalid")
 
                 if auto_repair_geometry:
                     # https://shapely.readthedocs.io/en/latest/reference/shapely.make_valid.html
-                    logging.info("A auto-correção será realizada pelo métdodo '%s'", auto_repair_method)
+                    log.info("A auto-correção será realizada pelo métdodo '%s'", auto_repair_method)
                     
                     geodata[geom_col] = geodata[geom_col].make_valid(method=auto_repair_method)
                     repaired_geometry_invalid_reason = geodata[~geodata[geom_col].is_valid][geom_col].is_valid_reason()
 
-                    logging.info("Após a auto-correção, o dataset possui %s registros com geometrias inválidas", repaired_geometry_invalid_reason.size)
+                    log.info("Após a auto-correção, o dataset possui %s registros com geometrias inválidas", repaired_geometry_invalid_reason.size)
                     repaired_geometry_invalid_reason.to_file(out_gpkg, driver='GPKG', index=True, layer="invalid_after_autorepair")
 
                 else:
-                    logging.warning(
+                    log.warning(
                         "A auto-correção está desativada (auto_repair_geometry=%s): as geometrias inválidas serão gravadas como estão",
                         auto_repair_geometry
                     )            
             
-            logging.info("Salvando dados reparados em GeoPackage...")
+            log.info("Salvando dados reparados em GeoPackage...")
             geodata.to_file(out_gpkg, driver='GPKG', index=True, layer="valid")
             
             return out_gpkg.as_posix()

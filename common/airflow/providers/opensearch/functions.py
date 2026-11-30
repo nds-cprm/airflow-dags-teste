@@ -13,7 +13,7 @@ from opensearchpy.helpers import bulk
 from .templates import ID_COLUMN, GEOMETRY_COLUMN, INDEX_BODY_TEMPLATE
 
 
-logger = logging.getLogger("airflow.task")
+log = logging.getLogger("airflow.task")
 
 
 # Função auxiliar para instanciar o cliente OpenSearch otimizado
@@ -28,7 +28,7 @@ def bootstrap_alias_logic(alias_name):
     client = _get_opensearch_client()
 
     if not client.indices.exists_alias(name=alias_name):
-        logger.info(f"Alias '{alias_name}' não encontrado. Iniciando bootstrap...")
+        log.info("Alias '%s' não encontrado. Iniciando bootstrap...", alias_name)
         initial_index = "spatial_index_bootstrap"
 
         if not client.indices.exists(index=initial_index):
@@ -41,7 +41,7 @@ def bootstrap_alias_logic(alias_name):
         )
 
     else:
-        logger.warning(f"Alias '{alias_name}' já existe.")
+        log.warning("Alias '%s' já existe.", alias_name)
 
 
 # 2. Função de Python para gerar e retornar o nome do índice com Timestamp
@@ -89,7 +89,7 @@ def stream_heavy_spatial_load_logic(**kwargs):
                     # row[GEOMETRY_COLUMN] = geojson_geometry
 
                 except AirflowException as geom_err:
-                    logger.error(f"Erro na geometria do ID {doc_id}: {geom_err}")
+                    log.error("Erro na geometria do ID %s: %s", doc_id, geom_err)
                     continue
 
                 yield {
@@ -103,7 +103,7 @@ def stream_heavy_spatial_load_logic(**kwargs):
                     }
                 }
 
-    logger.info(f"Iniciando a transmissão dos dados no índice {target_index_name}...")
+    log.info("Iniciando a transmissão dos dados no índice %s...", target_index_name)
 
     success_count, errors = bulk(
         client=client,
@@ -114,7 +114,7 @@ def stream_heavy_spatial_load_logic(**kwargs):
         request_timeout=60
     )
 
-    logger.info(f"Sucesso: {success_count} polígonos indexados.")
+    log.info("Sucesso: %s polígonos indexados.", success_count)
 
     if errors:
         raise AirflowException("Pipeline de carga falhou parcialmente.")
@@ -139,11 +139,11 @@ def atomic_alias_switch_and_cleanup_logic(alias_name, **kwargs):
     for old_index in old_indices:
         actions.append({"remove": {"index": old_index, "alias": alias_name}})
 
-    logger.info(f"Executando troca atômica do Alias para apontar para {new_index_name}...")
+    log.info("Executando troca atômica do Alias para apontar para %s...", new_index_name)
 
     client.indices.update_aliases(body={"actions": actions})
 
     for old_index in old_indices:
         if old_index != new_index_name:
-            logger.warning(f"Removendo índice legado obsoleto: {old_index}")
+            log.warning("Removendo índice legado obsoleto: %s", old_index)
             client.indices.delete(index=old_index) #, ignore=)

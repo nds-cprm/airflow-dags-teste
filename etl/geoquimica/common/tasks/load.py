@@ -47,13 +47,13 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
     with hook.get_sqlalchemy_engine().connect() as conn:
         with conn.begin():
             # Truncar tabelas
-            logging.info("Truncando tabelas...")
+            log.info("Truncando tabelas...")
             conn.execute(
                 text('TRUNCATE TABLE %s.%s CASCADE;' % (etl.destination.schema, etl.destination.surveyTable.name))
             )
             
             # 'to_postgis' não funciona com method. Ver como fazer isso com 'to_sql' tradicional
-            logging.info("Gravando amostras em %s.%s..." % (etl.destination.schema, etl.destination.surveyTable.name))
+            log.info("Gravando amostras em %s.%s...", etl.destination.schema, etl.destination.surveyTable.name)
             ( 
             survey_df
                 .to_postgis(
@@ -66,7 +66,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
                 )
             )
 
-            logging.info("Gravando análises em %s.%s..." % (etl.destination.schema, etl.destination.assayTable.name))
+            log.info("Gravando análises em %s.%s...", etl.destination.schema, etl.destination.assayTable.name)
             (
             pd.read_parquet(ensure_file_exists(assay_file))
                 .pipe(_keep_survey_samples, survey_ids, "Análises")
@@ -84,7 +84,7 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
             )
 
             if weight_file:                 
-                logging.info("Gravando info de pesagem em %s.%s..." % (etl.destination.schema, etl.destination.weightTable.name))
+                log.info("Gravando info de pesagem em %s.%s...", etl.destination.schema, etl.destination.weightTable.name)
                 (
                 pd.read_parquet(ensure_file_exists(weight_file))
                     .pipe(_keep_survey_samples, survey_ids, "Pesagem")

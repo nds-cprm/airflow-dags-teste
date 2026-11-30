@@ -13,7 +13,7 @@ from sgb.common.utils.medallion import get_bronze_out_dir, get_silver_out_dir
 # pelo siagas.dag.py, e esses pacotes pesariam em cada parse da DAG.
 
 
-logger = logging.getLogger("airflow.task")
+log = logging.getLogger("airflow.task")
 
 BASE = Path(__file__).parent
 
@@ -47,13 +47,13 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
     dataset_name = "siagas"
 
     out_dir = get_bronze_out_dir(dataset_name)
-    logger.info("Os dados serão escritos no diretório %s", out_dir.absolute().as_posix())
+    log.info("Os dados serão escritos no diretório %s", out_dir.absolute().as_posix())
 
     # Consulta ap SIAGAS
     with open(BASE / "sql/siagas.sql", "r") as f:
         sql_query = f.read()
 
-    logger.info("Buscando tabela principal...")
+    log.info("Buscando tabela principal...")
 
     category_columns = [
         "geocodigo_municipio", "nome_municipio", "uf", "sureg", "natureza_ponto", 
@@ -65,7 +65,7 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
     chunksize = etl.source.get_chunksize()
 
     if chunksize:
-        logger.info("Leitura em blocos de %s linhas", chunksize)
+        log.info("Leitura em blocos de %s linhas", chunksize)
 
         with hook.get_sqlalchemy_engine().connect() as conn:
             data = read_sql_in_chunks(pd.read_sql, sql_query, conn, chunksize, dtype=dtype)
@@ -78,7 +78,7 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
             .rename(lambda val: val.lower(), axis="columns") # Forçar para minúsculas
             .set_index("idt_ponto")                          # TODO: VER QUESTão do nome do FID
     )
-    logger.info("Tabela principal baixada, agora converter para GeoDataFrame")
+    log.info("Tabela principal baixada, agora converter para GeoDataFrame")
 
     out_main = out_dir / f"{dataset_name}.parquet"
     out_geometry = gpd.GeoSeries.from_xy(
@@ -91,15 +91,15 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
         geodata = gpd.GeoDataFrame(geodata, geometry=out_geometry)
         geodata.to_parquet(out_main, index=True, write_covering_bbox=True)
 
-        logger.info("Exportado para o formato GeoParquet!")
+        log.info("Exportado para o formato GeoParquet!")
 
     else:
-        logger.warning("Arquivo já existe, continuando")
+        log.warning("Arquivo já existe, continuando")
 
     # df.info() escreve no buffer (por padrão, stdout) e retorna None: captura o texto para o log
     buffer = io.StringIO()
     geodata.info(buf=buffer)
-    logger.info("Resumo do GeoDataFrame:\n%s", buffer.getvalue())
+    log.info("Resumo do GeoDataFrame:\n%s", buffer.getvalue())
 
     out_files = {
         "main": {

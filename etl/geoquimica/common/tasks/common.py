@@ -47,9 +47,9 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
         # Sanitizar colunas, para não inserir valores fora de padrão na DDL do banco (acentos, caracteres especiais, etc)
         sample_df = sample_df.rename(columns=lambda col: slugify(col, separator="_"))
         
-    except Exception as e:
-        log.error(e)
-        raise e
+    except Exception:
+        log.exception("Falha ao extrair a tabela %s.%s", src_schema, src_table)
+        raise
 
     if sample_df.empty:
         raise AirflowFailException("Esta tabela está vazia. Abortando...")

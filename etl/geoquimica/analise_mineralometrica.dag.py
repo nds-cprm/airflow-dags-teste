@@ -1,5 +1,3 @@
-import logging
-
 from airflow.decorators import dag
 # from airflow.exceptions import AirflowFailException, AirflowSkipException
 # from airflow.providers.smtp.operators.smtp import EmailOperator
@@ -11,8 +9,6 @@ from sgb.etl.geoquimica.common.tasks.common import extract_bronze_table, sanitiz
 from sgb.etl.geoquimica.common.tasks.analise_mineralometrica import sanitize_weight_dataset, sanitize_assay_dataset
 from sgb.etl.geoquimica.common.tasks.load import write_postgres
 
-
-log = logging.getLogger("airflow.task")
 
 etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("inputs/dgm/analise_mineralometrica.yaml"))
 

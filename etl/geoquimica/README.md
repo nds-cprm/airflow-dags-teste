@@ -67,7 +67,7 @@ O padrão do param, calculado no parse da DAG, é o `chunksize` do YAML ou, sem 
 
 Como funciona a leitura em blocos:
 
-- Usa uma conexão SQLAlchemy da mesma Connection de origem (`GEOQUIMICA_CONNECTION` ou `source.connectionName`) com `stream_results=True`. No Postgres (psycopg2), isso abre um **cursor no servidor**: o banco entrega um bloco por vez, em vez do resultado inteiro.
+- Usa uma conexão SQLAlchemy da mesma Connection de origem (`source.connectionName` do YAML ou, sem ele, `GEOQUIMICA_CONNECTION`) com `stream_results=True`. No Postgres (psycopg2), isso abre um **cursor no servidor**: o banco entrega um bloco por vez, em vez do resultado inteiro.
 - Cada bloco é registrado no log (`Bloco N lido: ... linhas (total: ...)`).
 - Ao final, os blocos são **concatenados** num único DataFrame, com o mesmo índice e os mesmos tipos da leitura direta. As validações (tabela vazia, identificador único) rodam sobre o resultado completo.
 
@@ -79,7 +79,7 @@ Todas as Variables são lidas por [common/airflow/settings.py](../../common/airf
 
 | Variable | Padrão | Uso na geoquímica |
 | --- | --- | --- |
-| `GEOQUIMICA_CONNECTION` | `source.connectionName` do YAML | Connection de origem, para todas as DAGs da geoquímica |
+| `GEOQUIMICA_CONNECTION` | (sem padrão) | Connection de origem das DAGs cujo YAML não informa `source.connectionName`. **Precedência: `connectionName` do YAML > `GEOQUIMICA_CONNECTION`**; sem nenhum dos dois, a task falha |
 | `GEOSGB_DGM_CONNECTION` | `geosgb_dgm_homolog` | Destino das DAGs com `to: "dgm"` |
 | `GEOSGB_DHT_CONNECTION` | `geosgb_dht_homolog` | Destino das DAGs com `to: "dht"` |
 | `GEOSGB_READ_CHUNKSIZE` | vazia | Leitura em blocos da origem, quando nem o param nem o YAML a definem (ver acima) |

@@ -5,6 +5,7 @@ from typing import ClassVar, Optional, Sequence, Union
 from warnings import warn
 
 from sgb.common.airflow.models import DestinationConfig, ETLConfig, SourceConfig
+from sgb.common.airflow.settings import get_geoquimica_connection
 
 
 @dataclass(kw_only=True)
@@ -28,10 +29,25 @@ class SourceETL(SourceConfig):
     timestampColumn: Sequence[TimestampColumn] = ()
     weightColumns: Optional[Sequence[str]] = ()
 
+    def get_connection_name(self) -> str:
+        """Connection de origem: connectionName do YAML ou, se vazio, a Variable GEOQUIMICA_CONNECTION (lida na
+        execução). Sem nenhum dos dois, falha sem retry."""
+        from airflow.exceptions import AirflowFailException
+
+        conn_name = self.connectionName or get_geoquimica_connection()
+
+        if not conn_name:
+            raise AirflowFailException(
+                "Connection de origem não definida: informe source.connectionName no YAML ou a Variable GEOQUIMICA_CONNECTION"
+            )
+
+        return conn_name
+
     def doc_lines(self) -> list[str]:
+        connection = f"`{self.connectionName}`" if self.connectionName else "Variable `GEOQUIMICA_CONNECTION`"
         return [
             *super().doc_lines(),
-            f"- Connection: `{self.connectionName}` (sobrescrita pela Variable `GEOQUIMICA_CONNECTION`, se definida)",
+            f"- Connection: {connection}",
             f"- Coordenadas: `{self.geometryColumn.xColumn}`/`{self.geometryColumn.yColumn}` (EPSG:{self.geometryColumn.srid})",
         ]
 

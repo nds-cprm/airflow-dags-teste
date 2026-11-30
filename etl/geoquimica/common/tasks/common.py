@@ -6,7 +6,6 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from slugify import slugify
 
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
-from sgb.common.airflow.settings import get_geoquimica_connection
 from sgb.common.sqlalchemy.identifiers import qualified_name
 from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_run_date, get_silver_out_dir
 from sgb.etl.geoquimica.common.utils import export_parquet
@@ -22,7 +21,9 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
     import pandas as pd
 
     # Leitura do banco
-    conn_name = get_geoquimica_connection(etl.source.connectionName)
+    # connectionName do YAML ou, sem ele, a Variable GEOQUIMICA_CONNECTION
+    conn_name = etl.source.get_connection_name()
+    log.info("Connection de origem: %s", conn_name)
     hook = PostgresHook(postgres_conn_id=conn_name)
 
     # src table

@@ -19,4 +19,4 @@ etl:
     to: "dgm"
     # connectionName: "geosgb_dgm_prod"
     schema: "geobank"
-    table: "recmin_rm_layer"
+    table: "ocorrencias_minerais_layer"

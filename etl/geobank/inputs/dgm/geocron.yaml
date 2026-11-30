@@ -19,4 +19,4 @@ etl:
     to: "dgm"
     # connectionName: "geosgb_dgm_prod"
     schema: "geobank"
-    table: "geocronologia_gr_layer"
+    table: "geocronologia_layer"

@@ -111,6 +111,19 @@ def sanitize_survey_dataset(dataset, survey_cols, etl: GeoquimicaETLConfig, **kw
         if ts_col.name in survey_df.columns:
             data_analise_ser = pd.to_datetime(survey_df[ts_col.name], format=ts_col.format, errors='coerce')
 
+            # Datas preenchidas na origem que não seguem o formato do YAML viram vazias (NaT): registra no log
+            original = survey_df[ts_col.name]
+            invalid_dates = data_analise_ser.isna() & original.notna() & (original.astype(str).str.strip() != "")
+
+            if invalid_dates.any():
+                log.warning(
+                    "Coluna %s: %s de %s datas não seguem o formato %r e ficaram vazias. Exemplos de valores: %s. "
+                    "ObjectIDs (até 10): %s",
+                    ts_col.name, int(invalid_dates.sum()), int(original.notna().sum()), ts_col.format,
+                    original[invalid_dates].astype(str).unique()[:5].tolist(),
+                    survey_df.index[invalid_dates][:10].tolist(),
+                )
+
             # Tratamento de datas inválidas
             # date_invalid_idx = (
             #     survey_df[[src_ts_field]]

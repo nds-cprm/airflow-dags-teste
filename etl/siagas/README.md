@@ -8,7 +8,7 @@ DAG que extrai os pontos d'água do **Siagas** (Sistema de Informações de Águ
 | --- | --- | --- |
 | `siagas` | [siagas.dag.py](siagas.dag.py) | nenhum (`schedule=None`): disparo manual |
 
-Uma única task, `extract_from_siagas` (`PythonOperator`), que chama `extract_data_from_siagas` em [functions.py](functions.py).
+Uma única task, `extract_from_siagas`, declarada com TaskFlow (`@dag` e `task(...)`, como as demais DAGs do sgb) a partir de `extract_data_from_siagas` em [functions.py](functions.py). A função fica fora do arquivo da DAG para ser testável sem o Airflow.
 
 ## Fluxo
 
@@ -37,7 +37,7 @@ O param **`read_chunksize`** define as linhas por bloco na leitura do SQL Server
 | inteiro ≥ 1 (ex.: `50000`) | Lê em blocos desse número de linhas, com `read_sql_in_chunks` ([common/airflow/providers/sql/functions.py](../../common/airflow/providers/sql/functions.py)), e junta os blocos ao final. As colunas `category` são reaplicadas após a junção. |
 
 - **Padrão do param:** a Variable `GEOSGB_READ_CHUNKSIZE`, lida quando o Airflow processa a DAG. Como o Siagas não tem YAML, não há valor intermediário: a precedência é **valor do disparo > Variable**. Uma mudança na Variable só aparece no formulário (e só vale para execuções agendadas) após o próximo parse.
-- **Como chega à task:** o operador passa `op_kwargs={"etl": etl_conf}`; o Airflow renderiza o template em `etl.source.chunksize`, e a função o lê com `etl.source.get_chunksize()`, que converte o valor com `parse_chunksize` ([common/airflow/settings.py](../../common/airflow/settings.py)). Um valor inválido (texto, `0`, negativo) faz a task falhar com mensagem clara.
+- **Como chega à task:** a task recebe `etl_conf` como argumento; o Airflow renderiza o template em `etl.source.chunksize`, e a função o lê com `etl.source.get_chunksize()`, que converte o valor com `parse_chunksize` ([common/airflow/settings.py](../../common/airflow/settings.py)). Um valor inválido (texto, `0`, negativo) faz a task falhar com mensagem clara.
 - **Ganho:** o pico de memória durante a busca, não o tamanho final, porque os blocos são concatenados antes de montar o `GeoDataFrame`. O driver `pymssql` já busca as linhas aos poucos, então o ganho aqui tende a ser menor que no Postgres.
 
 ## Configuração

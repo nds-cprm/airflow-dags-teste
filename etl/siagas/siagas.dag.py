@@ -1,5 +1,4 @@
-from airflow import DAG
-from airflow.operators.python import PythonOperator
+from airflow.decorators import dag, task
 
 # from sgb.common.opensearch.operators import TemplatedOpenSearchCreateIndexOperator
 # from sgb.common.opensearch.functions import (
@@ -24,6 +23,7 @@ from sgb.etl.siagas.functions import extract_data_from_siagas
 etl_conf = ETLConfig(
     name="siagas",
     schedule=None,  # "@daily"
+    description="Extração dos pontos do Siagas (SQL Server) para GeoParquet na camada bronze",
     tags=["siagas", "sqlserver"],
     source=SourceConfig(),
     destination=DestinationConfig(to="dht"),
@@ -31,19 +31,26 @@ etl_conf = ETLConfig(
 dag_params = etl_conf.build_dag_params()
 
 
-# Declaração clássica da DAG
-with DAG(
+@dag(
     dag_id=etl_conf.name,
     schedule=etl_conf.schedule,
+    description=etl_conf.description,
     tags=etl_conf.tags,
     default_args=default_args,
     params=dag_params,
     # start_date fixo, catchup=False e max_active_runs=1 (padrão de todas as DAGs do sgb)
-    **dag_defaults,
-) as dag:
-    task_extract_from_siagas = PythonOperator(
-        task_id="extract_from_siagas",
-        python_callable=extract_data_from_siagas,
-        # O Airflow renderiza os templates de etl_conf (op_kwargs é template field)
-        op_kwargs={"etl": etl_conf},
-    )
+    **{**dag_defaults, **etl_conf.dagArgs}
+)
+def siagas_etl():
+    # A função fica em functions.py (testável fora do Airflow); aqui vira task. O task_id é o mesmo da versão com
+    # PythonOperator, para manter o histórico. O Airflow renderiza os templates de etl_conf (params de disparo).
+    extract_from_siagas = task(extract_data_from_siagas, task_id="extract_from_siagas")
+
+    extract_from_siagas(etl_conf)
+
+
+_dag = siagas_etl()
+
+
+if __name__ == "__main__":
+    _dag.test()

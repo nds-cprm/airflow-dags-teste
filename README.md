@@ -113,7 +113,7 @@ Precedência na execução: **valor do disparo > valor do YAML > Variable**. Dis
 | Variable | Padrão | Getter | Efeito | Módulo |
 | --- | --- | --- | --- | --- |
 | `GEOQUIMICA_CONNECTION` | `source.connectionName` do YAML | `get_geoquimica_connection()` | Sobrescreve a Connection de **origem** de todas as DAGs da geoquímica. | [geoquímica](etl/geoquimica/README.md#configuração) |
-| `GEOBANK_CONNECTION` | `geobank_prod` | `get_geobank_connection()` | Connection Oracle de origem. | [Geobank](etl/geobank/README.md#variables) |
+| `GEOBANK_CONNECTION` | `geobank_prod` | `get_geobank_connection()` | Connection Oracle de origem dos datasets sem `source.connectionName` no YAML (o YAML tem precedência). | [Geobank](etl/geobank/README.md#variables) |
 | `SIAGAS_CONNECTION` | `siagas_default` | `get_siagas_connection()` | Connection SQL Server de origem. | [Siagas](etl/siagas/README.md#configuração) |
 
 ## Connections necessárias
@@ -123,7 +123,7 @@ Criadas na UI ou no CLI do Airflow; nenhuma está definida neste repositório.
 | Connection (padrão) | Tipo | Quem usa | Como mudar o nome |
 | --- | --- | --- | --- |
 | `geoquimica-consistencia-prod` | Postgres | Geoquímica (origem, todos os YAMLs) | `source.connectionName` do YAML ou `GEOQUIMICA_CONNECTION` |
-| `geobank_prod` | Oracle | Geobank (origem) | `GEOBANK_CONNECTION` |
+| `geobank_prod` | Oracle | Geobank (origem) | `source.connectionName` do YAML ou `GEOBANK_CONNECTION` |
 | `siagas_default` | SQL Server | Siagas (origem) | `SIAGAS_CONNECTION` |
 | `geosgb_dgm_homolog` | Postgres | Geobank e geoquímica com `to: "dgm"` (destino) | `GEOSGB_DGM_CONNECTION`, ou `destination_connection` / `connectionName` |
 | `geosgb_dht_homolog` | Postgres | Geoquímica com `to: "dht"` (destino) | `GEOSGB_DHT_CONNECTION`, ou `destination_connection` / `connectionName` |
@@ -171,6 +171,7 @@ python -m pytest tests
 | `test_tasks_have_retries_and_timeout` | Toda task com retry e `execution_timeout` |
 | `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
 | `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
+| [tests/test_geobank_source_connection.py](tests/test_geobank_source_connection.py) | Geobank: Connection de origem `source.connectionName` > `GEOBANK_CONNECTION` > `geobank_prod` |
 | [tests/test_identifiers.py](tests/test_identifiers.py) | Citação de nomes no Postgres e no Oracle; os nomes dos YAMLs atuais não mudam no SQL |
 | [tests/test_medallion_paths.py](tests/test_medallion_paths.py) | Partição do bronze pela data da execução (`get_run_date`): `data_interval_end`, fuso do Airflow |
 | [tests/test_siagas_idempotency.py](tests/test_siagas_idempotency.py) | Siagas: a reexecução substitui o arquivo do bronze, e uma falha na gravação mantém o anterior |

@@ -36,7 +36,7 @@ Todas as Variables são lidas por `sgb/common/airflow/settings.py`, em tempo de 
 
 | Variable | Padrão | Efeito |
 | --- | --- | --- |
-| `GEOBANK_CONNECTION` | `geobank_prod` | Connection Oracle de origem |
+| `GEOBANK_CONNECTION` | `geobank_prod` | Connection Oracle de origem dos datasets sem `source.connectionName` no YAML |
 | `GEOSGB_DGM_CONNECTION` | `geosgb_dgm_homolog` | Connection padrão de destino com `to: dgm` (todos os datasets atuais) |
 | `GEOSGB_DHT_CONNECTION` | `geosgb_dht_homolog` | Connection padrão de destino com `to: dht` |
 | `GEOSGB_TEMP_DIR` | `/tmp/geosgb` | Raiz dos arquivos intermediários (ver abaixo) |
@@ -62,7 +62,7 @@ Cada dataset tem o próprio YAML em `inputs/<pasta>/<name>.yaml`, no mesmo forma
 ```yaml
 name: "aflora"                 # dag_id (obrigatório)
 schedule: null                 # opcional; expressão cron ou preset do Airflow
-description: "AFLOra"          # opcional
+description: "Afloramentos (AFLORA) do Geobank"  # opcional
 tags:
   - "geobank"
   - "ESRI"
@@ -71,6 +71,7 @@ etl:
   source:                      # feature class no Oracle/ArcSDE (obrigatório)
     schema: "aflora"
     table: "af_layer"
+    # connectionName: "geobank_prod"  # opcional; sem ele, vale a Variable GEOBANK_CONNECTION
     # chunksize: 50000         # linhas por bloco na leitura da origem (vazio: lê de uma vez)
   destination:                 # tabela no Postgres (obrigatório)
     to: "dgm"                  # "dgm" ou "dht"
@@ -101,6 +102,7 @@ Cada DAG do Geobank tem dois params. O padrão de ambos é calculado no parse da
 
 - **`destination.to`** é obrigatório no YAML (`dgm` ou `dht`); todos os datasets atuais usam `dgm`. Um valor diferente falha na importação.
 - **`destination.connectionName`** é opcional; fica comentado em cada YAML com a Connection de produção (`geosgb_dgm_prod`), como na geoquímica.
+- **`source.connectionName`** é opcional: a Connection Oracle de origem daquele dataset. Sem ele, vale a Variable `GEOBANK_CONNECTION` (lida na execução). Não é param de disparo. **Precedência: `connectionName` do YAML > `GEOBANK_CONNECTION` > `geobank_prod`.** Fica comentado em cada YAML.
 - Um `chunksize` inválido no YAML (texto, `0`, negativo) falha na importação.
 
 ## Dependências e particularidades

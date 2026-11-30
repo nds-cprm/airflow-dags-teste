@@ -10,7 +10,7 @@ from pathlib import Path
 from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.common.airflow.providers.oracle.engine import get_oracle_engine
 from sgb.common.airflow.settings import (
-    get_default_srid, get_feature_id_field_name, get_geobank_connection, get_geometry_field_name,
+    get_default_srid, get_feature_id_field_name, get_geometry_field_name,
 )
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.sqlalchemy.identifiers import qualified_name
@@ -59,7 +59,9 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
             from sgb.common.sqlalchemy.sde import STGeometry, SDETable
 
-            conn_name = get_geobank_connection()
+            # connectionName do YAML ou, sem ele, a Variable GEOBANK_CONNECTION
+            conn_name = etl.source.get_connection_name()
+            log.info("Connection de origem: %s", conn_name)
 
             # SQLAlchemy 1.4 não suporta oracle+oracledb: o ajuste de compatibilidade fica em get_oracle_engine
             src_engine = get_oracle_engine(conn_name)

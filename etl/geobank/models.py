@@ -6,6 +6,7 @@ from typing import ClassVar
 import yaml
 
 from sgb.common.airflow.models import DestinationConfig, ETLConfig, SourceConfig
+from sgb.common.airflow.settings import get_geobank_connection
 
 
 @dataclass(kw_only=True)
@@ -14,8 +15,14 @@ class GeobankSource(SourceConfig):
     schema: str = field()  # obrigatório (anula o padrão None herdado)
     table: str = field()  # obrigatório (anula o padrão None herdado)
 
+    def get_connection_name(self) -> str:
+        """Connection Oracle de origem: connectionName do YAML ou, se vazio, a Variable GEOBANK_CONNECTION (lida na
+        execução). O YAML vale só para o próprio dataset; a Variable, para todos os que não o informam."""
+        return self.connectionName or get_geobank_connection()
+
     def doc_lines(self) -> list[str]:
-        return [f"- Feature class (Oracle/ArcSDE): `{self.schema}.{self.table}`", "- Connection: Variable `GEOBANK_CONNECTION`"]
+        connection = f"`{self.connectionName}`" if self.connectionName else "Variable `GEOBANK_CONNECTION`"
+        return [f"- Feature class (Oracle/ArcSDE): `{self.schema}.{self.table}`", f"- Connection: {connection}"]
 
 
 @dataclass(kw_only=True)

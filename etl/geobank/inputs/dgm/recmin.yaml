@@ -13,6 +13,7 @@ etl:
   source:
     schema: "recmin"
     table: "rm_layer"
+    # connectionName: "geobank_prod"  # opcional; sem ele, vale a Variable GEOBANK_CONNECTION
     # chunksize: 50000  # linhas por bloco na leitura da origem (vazio: lê de uma vez)
   destination:
     to: "dgm"

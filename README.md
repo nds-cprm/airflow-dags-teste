@@ -171,6 +171,7 @@ python -m pytest tests
 | `test_tasks_have_retries_and_timeout` | Toda task com retry e `execution_timeout` |
 | `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
 | `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
+| [tests/test_dataset_uri.py](tests/test_dataset_uri.py) | URI do Dataset do Geobank: porta 5432 quando a Connection não tem porta, no formato AIP-60 |
 | [tests/test_source_connection.py](tests/test_source_connection.py) | Connection de origem: `source.connectionName` do YAML > Variable (`GEOBANK_CONNECTION`, com padrão `geobank_prod`; `GEOQUIMICA_CONNECTION`, sem padrão: a task falha) |
 | [tests/test_identifiers.py](tests/test_identifiers.py) | Citação de nomes no Postgres e no Oracle; os nomes dos YAMLs atuais não mudam no SQL |
 | [tests/test_medallion_paths.py](tests/test_medallion_paths.py) | Partição do bronze pela data da execução (`get_run_date`): `data_interval_end`, fuso do Airflow |

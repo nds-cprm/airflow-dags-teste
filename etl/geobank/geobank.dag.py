@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.common.airflow.providers.oracle.engine import get_oracle_engine
+from sgb.common.airflow.providers.postgres.functions import postgres_dataset_uri
 from sgb.common.airflow.settings import (
     get_default_srid, get_feature_id_field_name, get_geometry_field_name,
 )
@@ -313,7 +314,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
             # Dataset event: só é registrado após a carga concluída com sucesso
             outlet_events = kwargs["outlet_events"]
             outlet_events[alias].add(
-                Dataset(f"postgres://{conn.host}:{conn.port}/{conn.schema}/{schema}/{table}"),
+                Dataset(postgres_dataset_uri(conn, schema, table)),
                 extra={
                     "rows_inserted": geodata.index.size,
                     "updated_at": datetime.now().isoformat()

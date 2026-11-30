@@ -6,12 +6,12 @@ DAGs que copiam as feature classes do **Geobank** (Oracle, armazenadas com ESRI 
 
 | DAG (`dag_id`) | Origem (Oracle) | Destino (Postgres) |
 | --- | --- | --- |
-| `aflora` | `aflora.af_layer` | `geobank.aflora_af_layer` |
-| `petro` | `petrografia.pet_layer` | `geobank.petrografia_pet_layer` |
-| `recmin` | `recmin.rm_layer` | `geobank.recmin_rm_layer` |
-| `paleo` | `paleo.pl_layer` | `geobank.paleo_pl_layer` |
-| `geocron` | `geocronologia.gr_layer` | `geobank.geocronologia_gr_layer` |
-| `lito` | `litoestratigrafia.ue_layer` | `geobank.litoestratigrafia_ue_layer` |
+| `aflora` | `aflora.af_layer` | `geobank.aflora_layer` |
+| `petro` | `petrografia.pet_layer` | `geobank.petrografia_layer` |
+| `recmin` | `recmin.rm_layer` | `geobank.ocorrencias_minerais_layer` |
+| `paleo` | `paleo.pl_layer` | `geobank.paleo_layer` |
+| `geocron` | `geocronologia.gr_layer` | `geobank.geocronologia_layer` |
+| `lito` | `litoestratigrafia.ue_layer` | `geobank.litoestratigrafia_layer` |
 
 As DAGs não têm agendamento (`schedule: null`): são disparadas manualmente.
 
@@ -77,19 +77,19 @@ etl:
     to: "dgm"                  # "dgm" ou "dht"
     # connectionName: "geosgb_dgm_prod"
     schema: "geobank"
-    table: "aflora_af_layer"
+    table: "aflora_layer"
 ```
 
 Cada arquivo vira um `GeobankETLConfig` ([models.py](models.py)), que estende as classes base de [common/airflow/models.py](../../common/airflow/models.py). O carregador (`GeobankETLConfig.from_yaml`) falha na importação, com mensagem clara que cita o arquivo, se faltar `name`, `etl`, `source`, `destination`, o `schema`/`table` de cada um ou se `destination.to` não for `dgm` ou `dht`. As tasks recebem esse objeto.
 
 | Arquivo | DAG | Origem | Destino |
 | --- | --- | --- | --- |
-| [inputs/dgm/aflora.yaml](inputs/dgm/aflora.yaml) | `aflora` | `aflora.af_layer` | `geobank.aflora_af_layer` (dgm) |
-| [inputs/dgm/geocron.yaml](inputs/dgm/geocron.yaml) | `geocron` | `geocronologia.gr_layer` | `geobank.geocronologia_gr_layer` (dgm) |
-| [inputs/dgm/lito.yaml](inputs/dgm/lito.yaml) | `lito` | `litoestratigrafia.ue_layer` | `geobank.litoestratigrafia_ue_layer` (dgm) |
-| [inputs/dgm/paleo.yaml](inputs/dgm/paleo.yaml) | `paleo` | `paleo.pl_layer` | `geobank.paleo_pl_layer` (dgm) |
-| [inputs/dgm/petro.yaml](inputs/dgm/petro.yaml) | `petro` | `petrografia.pet_layer` | `geobank.petrografia_pet_layer` (dgm) |
-| [inputs/dgm/recmin.yaml](inputs/dgm/recmin.yaml) | `recmin` | `recmin.rm_layer` | `geobank.recmin_rm_layer` (dgm) |
+| [inputs/dgm/aflora.yaml](inputs/dgm/aflora.yaml) | `aflora` | `aflora.af_layer` | `geobank.aflora_layer` (dgm) |
+| [inputs/dgm/geocron.yaml](inputs/dgm/geocron.yaml) | `geocron` | `geocronologia.gr_layer` | `geobank.geocronologia_layer` (dgm) |
+| [inputs/dgm/lito.yaml](inputs/dgm/lito.yaml) | `lito` | `litoestratigrafia.ue_layer` | `geobank.litoestratigrafia_layer` (dgm) |
+| [inputs/dgm/paleo.yaml](inputs/dgm/paleo.yaml) | `paleo` | `paleo.pl_layer` | `geobank.paleo_layer` (dgm) |
+| [inputs/dgm/petro.yaml](inputs/dgm/petro.yaml) | `petro` | `petrografia.pet_layer` | `geobank.petrografia_layer` (dgm) |
+| [inputs/dgm/recmin.yaml](inputs/dgm/recmin.yaml) | `recmin` | `recmin.rm_layer` | `geobank.ocorrencias_minerais_layer` (dgm) |
 
 ## Params de disparo manual
 

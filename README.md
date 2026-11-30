@@ -122,7 +122,7 @@ Criadas na UI ou no CLI do Airflow; nenhuma está definida neste repositório.
 
 | Connection (padrão) | Tipo | Quem usa | Como mudar o nome |
 | --- | --- | --- | --- |
-| `geoquimica-consistencia-prod` | Postgres | Geoquímica (origem, todos os YAMLs) | `source.connectionName` do YAML ou `GEOQUIMICA_CONNECTION` |
+| `geoquimica-consistencia-prod` | Postgres | Geoquímica (origem) | `GEOQUIMICA_CONNECTION` (o `source.connectionName` fica comentado nos YAMLs; se descomentado, tem precedência) |
 | `geobank_prod` | Oracle | Geobank (origem) | `source.connectionName` do YAML ou `GEOBANK_CONNECTION` |
 | `siagas_default` | SQL Server | Siagas (origem) | `SIAGAS_CONNECTION` |
 | `geosgb_dgm_homolog` | Postgres | Geobank e geoquímica com `to: "dgm"` (destino) | `GEOSGB_DGM_CONNECTION`, ou `destination_connection` / `connectionName` |

@@ -79,7 +79,7 @@ Todas as Variables são lidas por [common/airflow/settings.py](../../common/airf
 
 | Variable | Padrão | Uso na geoquímica |
 | --- | --- | --- |
-| `GEOQUIMICA_CONNECTION` | (sem padrão) | Connection de origem das DAGs cujo YAML não informa `source.connectionName`. **Precedência: `connectionName` do YAML > `GEOQUIMICA_CONNECTION`**; sem nenhum dos dois, a task falha |
+| `GEOQUIMICA_CONNECTION` | (sem padrão) | Connection de origem das DAGs cujo YAML não informa `source.connectionName` (hoje, todas: o campo fica comentado nos YAMLs, como referência). **Precedência: `connectionName` do YAML > `GEOQUIMICA_CONNECTION`**; sem nenhum dos dois, a task falha |
 | `GEOSGB_DGM_CONNECTION` | `geosgb_dgm_homolog` | Destino das DAGs com `to: "dgm"` |
 | `GEOSGB_DHT_CONNECTION` | `geosgb_dht_homolog` | Destino das DAGs com `to: "dht"` |
 | `GEOSGB_READ_CHUNKSIZE` | vazia | Leitura em blocos da origem, quando nem o param nem o YAML a definem (ver acima) |
@@ -106,7 +106,7 @@ tags: ["geoquimica", "postgresql", "ESRI", "digeoq"]
 dagArgs: {}                    # opcional; argumentos extras do @dag (sobrescreve start_date, catchup e max_active_runs padrão)
 etl:
   source:
-    connectionName: geoquimica-consistencia-prod
+    # connectionName: "geoquimica-consistencia-prod"  # opcional; sem ele, vale a Variable GEOQUIMICA_CONNECTION
     schema: "degeo"
     table: "solo_resultados_analiticos"
     primaryKeyColumn: "objectid"

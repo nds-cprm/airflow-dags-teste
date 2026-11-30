@@ -11,7 +11,7 @@ dagArgs: {
 }
 etl:
   source:
-    connectionName: geoquimica-consistencia-prod
+    # connectionName: "geoquimica-consistencia-prod"  # opcional; sem ele, vale a Variable GEOQUIMICA_CONNECTION
     schema: "degeo"
     table: "sedimento_de_corrente_resultados_analiticos"
     primaryKeyColumn: "objectid"

@@ -7,7 +7,7 @@ from pathlib import Path
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.airflow.models import ETLConfig
 from sgb.common.airflow.settings import get_siagas_connection
-from sgb.common.utils.medallion import get_bronze_out_dir, get_silver_out_dir
+from sgb.common.utils.medallion import get_bronze_out_dir, get_run_date, get_silver_out_dir
 
 # geopandas, pandas e o MsSqlHook (que carrega o pymssql) são importados dentro das funções: este módulo é importado
 # pelo siagas.dag.py, e esses pacotes pesariam em cada parse da DAG.
@@ -46,7 +46,7 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
     hook = _get_mssql_hook()
     dataset_name = "siagas"
 
-    out_dir = get_bronze_out_dir(dataset_name)
+    out_dir = get_bronze_out_dir(dataset_name, get_run_date(kwargs))
     log.info("Os dados serão escritos no diretório %s", out_dir.absolute().as_posix())
 
     # Consulta ap SIAGAS

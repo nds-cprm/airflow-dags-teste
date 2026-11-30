@@ -15,7 +15,7 @@ Uma única task, `extract_from_siagas` (`PythonOperator`), que chama `extract_da
 1. Executa a consulta de [sql/siagas.sql](sql/siagas.sql) (`SELECT * FROM SIAGAS.Consulta.VW_Siagas_Airflow`) na Connection do Siagas. A leitura pode ser feita de uma vez ou em blocos (ver [Leitura em blocos](#leitura-em-blocos)).
 2. Converte os nomes das colunas para minúsculas, usa `idt_ponto` como índice e lê como `category` as colunas repetitivas (`geocodigo_municipio`, `nome_municipio`, `uf`, `sureg`, `natureza_ponto`, `tipo_situacao`, `uso_agua`, `aquifero`, `status_rimas`).
 3. Monta a geometria a partir de `longitude` e `latitude`, que a view entrega em **EPSG:4326** (`SOURCE_CRS` em `functions.py`), e a reprojeta para o SRID de `GEOSGB_DEFAULT_SRID` (padrão `4674`, SIRGAS 2000).
-4. Grava `bronze/siagas/AAAA/MM/DD/siagas.parquet` sob `GEOSGB_TEMP_DIR`, com `write_covering_bbox=True`. **Se o arquivo do dia já existir, não é sobrescrito** (a consulta roda mesmo assim).
+4. Grava `bronze/siagas/AAAA/MM/DD/siagas.parquet` sob `GEOSGB_TEMP_DIR` (`AAAA/MM/DD` é a data da execução da DAG, `data_interval_end` no fuso do Airflow), com `write_covering_bbox=True`. **Se o arquivo do dia já existir, não é sobrescrito** (a consulta roda mesmo assim).
 5. Devolve no XCom o caminho do arquivo e o hash MD5 (`{"main": {"name": ..., "hash": "md5:..."}}`).
 
 ## Params de disparo manual

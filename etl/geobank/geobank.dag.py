@@ -14,7 +14,7 @@ from sgb.common.airflow.settings import (
 )
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.sqlalchemy.identifiers import qualified_name
-from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
+from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_run_date, get_silver_out_dir
 from sgb.etl.geobank.models import GeobankETLConfig
 
 
@@ -115,7 +115,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
             # Gravar em parquet 
             dataset_name = f"geobank_{schema}_{table}"
-            out_parquet = get_bronze_out_dir(dataset_name) / f"{dataset_name}.parquet"
+            out_parquet = get_bronze_out_dir(dataset_name, get_run_date(kwargs)) / f"{dataset_name}.parquet"
 
             try:
                 log.info("Exportando para GeoParquet...")

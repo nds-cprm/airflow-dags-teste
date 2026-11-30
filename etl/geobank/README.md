@@ -53,7 +53,7 @@ Ficam sob `GEOSGB_TEMP_DIR`, no layout do `common/utils/medallion.py`:
 - `bronze/geobank_<schema>_<tabela>/AAAA/MM/DD/geobank_<schema>_<tabela>.parquet`
 - `silver/geobank_<schema>_<tabela>/geobank_<schema>_<tabela>.gpkg`
 
-Cada task falha com `FileNotFoundError` se o arquivo da task anterior não existir. Com mais de um worker (Celery), `GEOSGB_TEMP_DIR` precisa apontar para um volume **compartilhado**; do contrário cada worker enxerga um `/tmp` diferente. Os arquivos antigos são apagados pela DAG `geosgb_limpeza_temp` (ver [Manutenção](../../README.md#manutenção)).
+`AAAA/MM/DD` é a data da execução da DAG (`data_interval_end`, no fuso do Airflow), não a do relógio: refazer a mesma execução grava na mesma pasta. Cada task falha com `FileNotFoundError` se o arquivo da task anterior não existir. Com mais de um worker (Celery), `GEOSGB_TEMP_DIR` precisa apontar para um volume **compartilhado**; do contrário cada worker enxerga um `/tmp` diferente. Os arquivos antigos são apagados pela DAG `geosgb_limpeza_temp` (ver [Manutenção](../../README.md#manutenção)).
 
 ## Como adicionar ou alterar um dataset
 

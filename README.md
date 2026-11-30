@@ -35,6 +35,7 @@ Convenções que atravessam os módulos:
 - **Arquivos de DAG** terminam em `.dag.py`. Imports são absolutos a partir de `dags/` (`from sgb.etl.geoquimica...`, `from sgb.common.airflow...`), por isso os nomes das pastas não podem mudar.
 - **Configuração por YAML** quando o domínio tem vários datasets (geoquímica, Geobank): para um dataset novo, acrescente um YAML, sem copiar a DAG.
 - **Camadas intermediárias** (*bronze* = extração, *silver* = dados tratados) em arquivos Parquet/GeoPackage sob `GEOSGB_TEMP_DIR`, via `common/utils/medallion.py`. Cada task falha com `FileNotFoundError` se o arquivo da anterior não existir.
+- **Partição do bronze** (`bronze/<dataset>/AAAA/MM/DD`) pela data da execução da DAG, e não pelo relógio: `get_bronze_out_dir(dataset, get_run_date(kwargs))`. A data é o `data_interval_end` no fuso do Airflow (o momento do disparo manual ou o momento agendado), então refazer a mesma execução (clear) grava na mesma pasta.
 - **Padrões de DAG** em [common/airflow/defaults.py](common/airflow/defaults.py): `start_date` fixo (`2026-01-01 UTC`), `catchup=False` e `max_active_runs=1` (`dag_defaults`), além do `default_args` das tasks (owner, 1 retry após 10 min, `execution_timeout` de 3 h por tentativa). O `dagArgs` dos YAMLs pode sobrescrever o `dag_defaults`.
 - **Falhas de dado ou de configuração** (tabela vazia, índice duplicado, valor fora do padrão) disparam `AirflowFailException`, que falha a task sem retry; não use `assert` (o Python o remove com `-O`). O retry fica para falhas transitórias.
 - **Imports pesados** (pandas, geopandas, shapely, pyarrow, drivers como oracledb e pymssql) ficam dentro das tasks e funções, nunca no topo de um módulo que as DAGs importam: o scheduler reimporta cada arquivo de DAG periodicamente. O teste `test_dag_parse_does_not_import_heavy_modules` garante isso.
@@ -142,7 +143,7 @@ Se existirem na UI, são **ignoradas**: renomeie-as.
 
 A DAG `geosgb_limpeza_temp` ([maintenance/limpeza_temp.dag.py](maintenance/limpeza_temp.dag.py)) roda todo dia (`@daily`) e apaga os arquivos intermediários antigos de `GEOSGB_TEMP_DIR`, com a função `cleanup_temp_dir` de [common/utils/medallion.py](common/utils/medallion.py):
 
-- **bronze** (`bronze/<dataset>/AAAA/MM/DD`): apaga as pastas de dias anteriores a hoje menos `GEOSGB_TEMP_RETENTION_DAYS` (padrão 7), pela data do caminho. Pastas fora desse layout não são tocadas e aparecem num aviso no log.
+- **bronze** (`bronze/<dataset>/AAAA/MM/DD`): apaga as pastas de dias anteriores a hoje menos `GEOSGB_TEMP_RETENTION_DAYS` (padrão 7), pela data do caminho (a data da execução que gravou). "Hoje" é calculado no fuso do Airflow, o mesmo das pastas. Pastas fora desse layout não são tocadas e aparecem num aviso no log.
 - **silver** (`silver/<dataset>/`): o silver é sobrescrito a cada execução, então só acumula arquivos de datasets que deixaram de rodar; apaga os arquivos não modificados no período.
 - Remove as pastas que ficaram vazias. No silver, só as que também não foram modificadas no período, para não apagar a pasta que uma task em execução acabou de criar.
 - Só atua dentro de `bronze/` e `silver/`, não segue links simbólicos e falha se `GEOSGB_TEMP_DIR` não existir.

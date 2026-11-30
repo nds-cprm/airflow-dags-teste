@@ -8,7 +8,7 @@ from slugify import slugify
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.airflow.settings import get_geoquimica_connection
 from sgb.common.sqlalchemy.identifiers import qualified_name
-from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_silver_out_dir
+from sgb.common.utils.medallion import ensure_file_exists, get_bronze_out_dir, get_run_date, get_silver_out_dir
 from sgb.etl.geoquimica.common.utils import export_parquet
 from sgb.common.airflow.providers.postgres.functions import get_postgres_table_colums
 from sgb.etl.geoquimica.common.models import GeoquimicaETLConfig
@@ -58,7 +58,7 @@ def extract_bronze_table(etl: GeoquimicaETLConfig, **kwargs):
     if not sample_df.index.is_unique:
         raise AirflowFailException(f"Esta tabela não possui identifcador único de registro no campo <{src_pk}>")
 
-    dataset = export_parquet(sample_df, get_bronze_out_dir(etl.name), f"{src_schema}_{src_table}.parquet")
+    dataset = export_parquet(sample_df, get_bronze_out_dir(etl.name, get_run_date(kwargs)), f"{src_schema}_{src_table}.parquet")
 
     # recuperar colunas das tabelas de destino (Connection definida pela DAG)
     hook = PostgresHook(postgres_conn_id=etl.destination.get_connection_name())

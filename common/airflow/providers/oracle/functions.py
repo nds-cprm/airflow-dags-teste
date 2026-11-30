@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sgb.common.airflow.providers.oracle.hooks import GeoPandasOracleHook
 from sgb.common.airflow.settings import get_geobank_connection
-from sgb.common.utils.medallion import get_bronze_out_dir #, get_silver_out_dir 
+from sgb.common.utils.medallion import get_bronze_out_dir, get_run_date #, get_silver_out_dir 
 
 
 log = logging.getLogger("airflow.task")
@@ -29,7 +29,7 @@ def _get_oracle_hook(**kwargs) -> GeoPandasOracleHook:
 
 
 def get_bronze_database(dataset_name, **kwargs) -> str:
-    return (get_bronze_out_dir(dataset_name) / f"{dataset_name}.gpkg").as_posix()
+    return (get_bronze_out_dir(dataset_name, get_run_date(kwargs)) / f"{dataset_name}.gpkg").as_posix()
 
 
 def extract_sql_query_to_gpkg(

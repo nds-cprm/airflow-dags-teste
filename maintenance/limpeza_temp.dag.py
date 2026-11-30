@@ -36,6 +36,9 @@ def geosgb_limpeza_temp():
 
     @task
     def cleanup_temp_dir(**context):
+        import pendulum
+        from airflow.settings import TIMEZONE
+
         from sgb.common.airflow.settings import get_temp_dir, get_temp_retention_days, parse_retention_days
         from sgb.common.utils.medallion import cleanup_temp_dir as cleanup, log
 
@@ -48,7 +51,8 @@ def geosgb_limpeza_temp():
         temp_dir = get_temp_dir()
 
         log.info("Limpando %s: retenção de %s dias%s", temp_dir, retention_days, " (simulação)" if dry_run else "")
-        result = cleanup(temp_dir, retention_days, dry_run=dry_run)
+        # "Agora" no fuso do Airflow, o mesmo das pastas do bronze (get_run_date)
+        result = cleanup(temp_dir, retention_days, dry_run=dry_run, now=pendulum.now(TIMEZONE))
 
         verb = "Seriam apagados" if dry_run else "Apagados"
         log.info(

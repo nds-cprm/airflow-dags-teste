@@ -26,9 +26,30 @@ def ensure_file_exists(path) -> Path:
     return file_path
 
 
-def get_bronze_out_dir(dataset_name: str, parents: bool = True, exist_ok: bool = True) -> Path:
-    now = datetime.now()
-    temp_dir = get_temp_dir() / "bronze" / dataset_name / now.strftime("%Y") / now.strftime("%m") / now.strftime("%d") 
+def get_run_date(context) -> date:
+    """Data da execução da DAG, usada na partição do bronze: o fim do intervalo de dados (data_interval_end), no fuso
+    do Airflow ([core] default_timezone).
+
+    Num disparo manual, é o momento do disparo; numa execução agendada, o momento agendado (o ds/logical_date é o
+    início do intervalo e, num agendamento mensal, cairia no mês anterior). Ao contrário do relógio, não muda quando
+    a mesma execução é refeita (clear), então a reexecução grava na mesma pasta.
+
+    `context` é o contexto da task (os **kwargs de uma task TaskFlow ou de um PythonOperator).
+    """
+    import pendulum
+    from airflow.settings import TIMEZONE
+
+    moment = context.get("data_interval_end") or context.get("logical_date")
+
+    if moment is None:
+        raise ValueError("Contexto da task sem data_interval_end nem logical_date: passe os **kwargs da task")
+
+    return pendulum.instance(moment).in_timezone(TIMEZONE).date()
+
+
+def get_bronze_out_dir(dataset_name: str, run_date: date, parents: bool = True, exist_ok: bool = True) -> Path:
+    """bronze/<dataset>/AAAA/MM/DD sob GEOSGB_TEMP_DIR. `run_date` vem de get_run_date(context), não do relógio."""
+    temp_dir = get_temp_dir() / "bronze" / dataset_name / f"{run_date:%Y}" / f"{run_date:%m}" / f"{run_date:%d}"
 
     if not temp_dir.exists():
         temp_dir.mkdir(parents=parents, exist_ok=exist_ok)

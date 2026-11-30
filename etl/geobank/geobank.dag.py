@@ -33,6 +33,7 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
         dag_id=etl_conf.name,
         schedule=etl_conf.schedule,
         description=etl_conf.description,
+        doc_md=etl_conf.doc_md(),  # documentação na interface (origem, destino, params)
         tags=etl_conf.tags,
         default_args=default_args,
         params=dag_params,
@@ -40,9 +41,8 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
         **{**dag_defaults, **etl_conf.dagArgs}
     )
     def geobank_etl():
-        """
-        _summary_
-        """
+        """Geobank: cópia de uma feature class do Oracle/ArcSDE para o Postgres (uma DAG por YAML em inputs/).
+        A documentação da DAG vem de etl_conf.doc_md()."""
         null_byte_str = "\x00"
         alias = DatasetAlias("geobank")
 
@@ -132,13 +132,13 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
         @task(multiple_outputs=True)
         def analyze_dataset(dataset, **kwargs):
-            """_summary_
-
-            Args:
-                dataset (_type_): _description_
+            """Analisa o GeoParquet do bronze, sem alterá-lo: falha se houver FIDs duplicados e verifica CRS diferente do
+            GEOSGB_DEFAULT_SRID, geometrias vazias ou inválidas e null bytes (\\x00) nas colunas de texto.
 
             Returns:
-                _type_: _description_
+                dataset: o mesmo caminho recebido.
+                analysis_results: flags has_null_byte_str, crs_is_different, has_empty_geometry e has_invalid_geometry,
+                    usadas por clean_dataset.
             """
             import geopandas as gpd
             from pyproj.crs import CRS
@@ -201,6 +201,15 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
         @task
         def clean_dataset(dataset, analysis_results, auto_repair_geometry=True, auto_repair_method="linework", **kwargs):
+            """Corrige o que analyze_dataset apontou e grava o resultado num GeoPackage da camada silver.
+
+            Remove null bytes, reprojeta para GEOSGB_DEFAULT_SRID e, com auto_repair_geometry, corrige geometrias
+            inválidas com make_valid (método auto_repair_method). Camadas do GeoPackage: "valid" (dados tratados),
+            "invalid" e "invalid_after_autorepair" (motivos das geometrias inválidas, antes e depois da correção).
+
+            Returns:
+                caminho do GeoPackage.
+            """
             import geopandas as gpd
 
             # I/O
@@ -264,7 +273,8 @@ for file_path in sorted(Path(__file__).parent.glob("inputs/*/*.yaml")):
 
         @task(outlets=[alias])
         def write_postgres(dataset, etl: GeobankETLConfig, **kwargs):
-            # write tables, vaccum and reindex
+            """Carga total da camada "valid" do GeoPackage na tabela de destino (etl.destination): TRUNCATE, insert e
+            ANALYZE numa transação. Ao concluir, registra um evento de Dataset (alias "geobank") com o número de linhas."""
             import geopandas as gpd
             from datetime import datetime
             from sqlalchemy import text

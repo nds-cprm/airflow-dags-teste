@@ -13,6 +13,7 @@ from sgb.common.airflow.defaults import dag_defaults, default_args
     dag_id="geosgb_limpeza_temp",
     schedule="@daily",
     description="Apaga os arquivos intermediários antigos de GEOSGB_TEMP_DIR",
+    doc_md=__doc__,
     tags=["manutencao", "geosgb"],
     default_args=default_args,
     params={

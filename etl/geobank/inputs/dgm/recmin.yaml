@@ -1,6 +1,6 @@
 name: "recmin"
 schedule: null
-description: null
+description: "Recursos minerais do Geobank"
 tags:
   - "geobank"
   - "ESRI"

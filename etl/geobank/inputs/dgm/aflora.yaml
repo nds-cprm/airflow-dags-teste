@@ -1,6 +1,6 @@
 name: "aflora"
 schedule: null
-description: "AFLOra"
+description: "Afloramentos (AFLORA) do Geobank"
 tags:
   - "geobank"
   - "ESRI"

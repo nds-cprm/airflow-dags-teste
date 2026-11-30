@@ -84,6 +84,13 @@ def test_dag_has_tags(dag):
     assert dag.tags, f"{dag.dag_id}: DAG sem tags"
 
 
+def test_dag_has_documentation(dag):
+    """description (lista de DAGs) e doc_md (página da DAG). Sem doc_md, o @dag usa o docstring da função."""
+    assert dag.description, f"{dag.dag_id}: sem description (preencha no YAML)"
+    assert dag.doc_md and dag.doc_md.strip(), f"{dag.dag_id}: sem doc_md"
+    assert "_summary_" not in dag.doc_md, f"{dag.dag_id}: doc_md com texto de modelo (_summary_)"
+
+
 def test_dag_owner(dag):
     owners = {task.owner for task in dag.tasks}
 

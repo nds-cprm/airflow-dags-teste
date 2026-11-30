@@ -1,7 +1,7 @@
 import yaml
 
 from dataclasses import dataclass, field
-from typing import Optional, Sequence, Union
+from typing import ClassVar, Optional, Sequence, Union
 from warnings import warn
 
 from sgb.common.airflow.models import DestinationConfig, ETLConfig, SourceConfig
@@ -27,6 +27,13 @@ class SourceETL(SourceConfig):
     primaryKeyColumn: str = "objectid"
     timestampColumn: Sequence[TimestampColumn] = ()
     weightColumns: Optional[Sequence[str]] = ()
+
+    def doc_lines(self) -> list[str]:
+        return [
+            *super().doc_lines(),
+            f"- Connection: `{self.connectionName}` (sobrescrita pela Variable `GEOQUIMICA_CONNECTION`, se definida)",
+            f"- Coordenadas: `{self.geometryColumn.xColumn}`/`{self.geometryColumn.yColumn}` (EPSG:{self.geometryColumn.srid})",
+        ]
 
 @dataclass(kw_only=True)
 class SurveyTable:
@@ -62,12 +69,25 @@ class DestinationETL(DestinationConfig):
     weightTable: Optional[AssayTable] = None
     matViews: Sequence[str] = ()
 
+    def doc_lines(self) -> list[str]:
+        lines = [*super().doc_lines(), f"- Amostras: `{self.surveyTable.name}`", f"- Análises: `{self.assayTable.name}`"]
+
+        if self.weightTable:
+            lines.append(f"- Pesagem: `{self.weightTable.name}`")
+
+        if self.matViews:
+            lines.append("- Materialized views atualizadas: " + ", ".join(f"`{m}`" for m in self.matViews))
+
+        return lines
+
 @dataclass(kw_only=True)
 class GeoquimicaETLConfig(ETLConfig):
     """Configuração de uma DAG da geoquímica, carregada de um YAML (from_yaml).
 
     Herda de ETLConfig os campos da DAG (name, schedule, description, tags, dagArgs) e build_dag_params().
     """
+    readme: ClassVar[str] = "etl/geoquimica/README.md"
+
     source: SourceETL
     destination: DestinationETL
 

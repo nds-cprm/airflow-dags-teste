@@ -1,6 +1,7 @@
 """Modelos da configuração do Geobank (um YAML por dataset em inputs/<pasta>/), sobre as classes base de sgb.common.airflow.models."""
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import ClassVar
 
 import yaml
 
@@ -13,6 +14,9 @@ class GeobankSource(SourceConfig):
     schema: str = field()  # obrigatório (anula o padrão None herdado)
     table: str = field()  # obrigatório (anula o padrão None herdado)
 
+    def doc_lines(self) -> list[str]:
+        return [f"- Feature class (Oracle/ArcSDE): `{self.schema}.{self.table}`", "- Connection: Variable `GEOBANK_CONNECTION`"]
+
 
 @dataclass(kw_only=True)
 class GeobankDestination(DestinationConfig):
@@ -20,10 +24,15 @@ class GeobankDestination(DestinationConfig):
     schema: str = field()  # obrigatório (anula o padrão None herdado)
     table: str = field()  # obrigatório (anula o padrão None herdado)
 
+    def doc_lines(self) -> list[str]:
+        return [*super().doc_lines(), f"- Tabela: `{self.table}` (carga total: TRUNCATE + insert)"]
+
 
 @dataclass(kw_only=True)
 class GeobankETLConfig(ETLConfig):
     """Configuração de uma DAG do Geobank (um YAML em inputs/, mesmo formato da geoquímica)."""
+    readme: ClassVar[str] = "etl/geobank/README.md"
+
     source: GeobankSource
     destination: GeobankDestination
 

@@ -1,6 +1,6 @@
 name: "lito"
 schedule: null
-description: null
+description: "Litoestratigrafia do Geobank"
 tags:
   - "geobank"
   - "ESRI"

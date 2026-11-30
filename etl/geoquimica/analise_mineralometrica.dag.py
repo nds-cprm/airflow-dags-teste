@@ -21,6 +21,7 @@ dag_params = etl_conf.build_dag_params()
     dag_id=etl_conf.name,
     schedule=etl_conf.schedule,
     description=etl_conf.description,
+    doc_md=etl_conf.doc_md(),  # documentação na interface (origem, destino, params)
     tags=etl_conf.tags,
     default_args=default_args,
     params=dag_params,
@@ -28,9 +29,7 @@ dag_params = etl_conf.build_dag_params()
     **{**dag_defaults, **etl_conf.dagArgs}
 )
 def analise_mineralometrica_etl():
-    """
-    Geoquímica: Contagem de Pintas de Au
-    """
+    """Geoquímica: mineralometria (amostras, resultados e pesagem). A documentação da DAG vem de etl_conf.doc_md()."""
     results = extract_bronze_table(etl_conf)
     
     # sample data

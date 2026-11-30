@@ -1,6 +1,6 @@
 name: "petro"
 schedule: null
-description: null
+description: "Petrografia do Geobank"
 tags:
   - "geobank"
   - "ESRI"

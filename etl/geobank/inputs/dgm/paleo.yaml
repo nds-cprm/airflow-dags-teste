@@ -1,6 +1,6 @@
 name: "paleo"
 schedule: null
-description: null
+description: "Paleontologia do Geobank"
 tags:
   - "geobank"
   - "ESRI"

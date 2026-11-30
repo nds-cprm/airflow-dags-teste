@@ -21,6 +21,7 @@ dag_params = etl_conf.build_dag_params()
     dag_id=etl_conf.name,
     schedule=etl_conf.schedule,
     description=etl_conf.description,
+    doc_md=etl_conf.doc_md(),  # documentação na interface (origem, destino, params)
     tags=etl_conf.tags,
     default_args=default_args,
     params=dag_params,
@@ -28,9 +29,7 @@ dag_params = etl_conf.build_dag_params()
     **{**dag_defaults, **etl_conf.dagArgs}
 )
 def contagem_de_pintas_au_etl():
-    """
-    Geoquímica: Contagem de Pintas de Au
-    """
+    """Geoquímica: contagem de pintas de Au. A documentação da DAG vem de etl_conf.doc_md()."""
     results = extract_bronze_table(etl_conf)
     survey_sanitized = sanitize_survey_dataset(results["dataset"], results["survey_cols"], etl_conf)
     assay_sanitized = sanitize_assay_dataset(results["dataset"], results["assay_cols"], etl_conf)

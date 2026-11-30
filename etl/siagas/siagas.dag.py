@@ -30,11 +30,31 @@ etl_conf = ETLConfig(
 )
 dag_params = etl_conf.build_dag_params()
 
+# Documentação na interface do Airflow (a configuração mínima não tem os campos usados por ETLConfig.doc_md())
+DOC_MD = """
+### Extração dos pontos do Siagas
+
+**Origem**
+- SQL Server: consulta `etl/siagas/sql/siagas.sql`
+- Connection: Variable `SIAGAS_CONNECTION`
+
+**Destino**
+- GeoParquet na camada bronze: `bronze/siagas/AAAA/MM/DD/siagas.parquet` (substituído se a execução for refeita)
+- Ainda não grava em banco (destino futuro: DHT)
+
+**Params de disparo**
+- `read_chunksize`: linhas por bloco na leitura da origem (vazio: lê de uma vez).
+- `destination_connection`: ainda sem efeito (não há carga em banco).
+
+Documentação completa: `dags/sgb/etl/siagas/README.md`.
+"""
+
 
 @dag(
     dag_id=etl_conf.name,
     schedule=etl_conf.schedule,
     description=etl_conf.description,
+    doc_md=DOC_MD,
     tags=etl_conf.tags,
     default_args=default_args,
     params=dag_params,

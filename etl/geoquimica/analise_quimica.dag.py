@@ -24,6 +24,7 @@ for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.y
         dag_id=etl_conf.name,
         schedule=etl_conf.schedule,
         description=etl_conf.description,
+        doc_md=etl_conf.doc_md(),  # documentação na interface (origem, destino, params)
         tags=etl_conf.tags,
         default_args=default_args,
         params=dag_params,
@@ -31,7 +32,7 @@ for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.y
         **{**dag_defaults, **etl_conf.dagArgs}
     )
     def analise_quimica_etl():
-        # Instantiate tasks
+        """Geoquímica: análises químicas (uma DAG por YAML). A documentação da DAG vem de etl_conf.doc_md()."""
         results = extract_bronze_table(etl_conf)
         survey_sanitized = sanitize_survey_dataset(results["dataset"], results["survey_cols"], etl_conf)
         assay_sanitized = sanitize_assay_dataset(results["dataset"], results["assay_cols"], etl_conf)

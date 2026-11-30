@@ -12,7 +12,7 @@ Fluxo numa DAG:
 Na task, use etl.source.get_chunksize() e etl.destination.get_connection_name().
 """
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, get_args
+from typing import Any, ClassVar, Literal, Optional, get_args
 
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
@@ -50,6 +50,10 @@ class SourceConfig:
             return get_read_chunksize()
 
         return parse_chunksize(self.chunksize, "source.chunksize")
+
+    def doc_lines(self) -> list[str]:
+        """Linhas (markdown) da origem no doc_md da DAG. As subclasses acrescentam os próprios campos."""
+        return [f"- Tabela: `{self.schema}.{self.table}`"] if self.schema and self.table else []
 
     def param(self) -> dict:
         """Param `read_chunksize`. Padrão (calculado agora): chunksize, se informado; senão, GEOSGB_READ_CHUNKSIZE."""
@@ -97,6 +101,15 @@ class DestinationConfig:
 
         return conn_name
 
+    def doc_lines(self) -> list[str]:
+        """Linhas (markdown) do destino no doc_md da DAG. As subclasses acrescentam os próprios campos."""
+        lines = [f"- Banco: {self.to.upper()} (Connection escolhida no param `destination_connection`)"]
+
+        if self.schema:
+            lines.append(f"- Schema: `{self.schema}`")
+
+        return lines
+
     def param(self) -> dict:
         """Param `destination_connection`. Padrão (calculado agora): connectionName, se informado; senão, a Connection
         padrão de `to`."""
@@ -116,6 +129,8 @@ class ETLConfig:
     """Configuração de uma DAG de ETL: identificação da DAG, origem e destino."""
     # Permite ao Airflow renderizar os templates de source e destination
     template_fields = ("source", "destination")
+    # README do módulo, relativo a dags/sgb (citado no doc_md)
+    readme: ClassVar[str] = "README.md"
 
     name: str  # dag_id
     schedule: Optional[str] = None
@@ -124,6 +139,26 @@ class ETLConfig:
     dagArgs: dict[str, Any] = field(default_factory=dict)
     source: SourceConfig = field(default_factory=SourceConfig)
     destination: DestinationConfig
+
+    def doc_md(self) -> str:
+        """Documentação da DAG exibida na interface do Airflow (doc_md), gerada a partir da configuração.
+
+        Sem doc_md, o @dag usa o docstring da função da DAG. Não usa connectionName nem chunksize, que viram templates
+        em build_dag_params, então pode ser chamado antes ou depois dele.
+        """
+        lines = [f"### {self.description or self.name}", "", "**Origem**", *self.source.doc_lines()]
+        lines += ["", "**Destino**", *self.destination.doc_lines()]
+        lines += [
+            "",
+            "**Params de disparo**",
+            "- `destination_connection`: Connection de destino (padrão: `connectionName` do YAML ou a Connection do "
+            "banco em `destination.to`).",
+            "- `read_chunksize`: linhas por bloco na leitura da origem (vazio: lê de uma vez).",
+            "",
+            f"Documentação completa: `dags/sgb/{self.readme}`.",
+        ]
+
+        return "\n".join(lines)
 
     def build_dag_params(self) -> dict:
         """Params de disparo manual da DAG (`destination_connection` e `read_chunksize`).

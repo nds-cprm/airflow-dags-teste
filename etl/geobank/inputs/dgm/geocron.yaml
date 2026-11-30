@@ -1,6 +1,6 @@
 name: "geocron"
 schedule: null
-description: null
+description: "Geocronologia do Geobank"
 tags:
   - "geobank"
   - "ESRI"

@@ -36,6 +36,7 @@ Convenções que atravessam os módulos:
 - **Configuração por YAML** quando o domínio tem vários datasets (geoquímica, Geobank): para um dataset novo, acrescente um YAML, sem copiar a DAG.
 - **Camadas intermediárias** (*bronze* = extração, *silver* = dados tratados) em arquivos Parquet/GeoPackage sob `GEOSGB_TEMP_DIR`, via `common/utils/medallion.py`. Cada task falha com `FileNotFoundError` se o arquivo da anterior não existir.
 - **Partição do bronze** (`bronze/<dataset>/AAAA/MM/DD`) pela data da execução da DAG, e não pelo relógio: `get_bronze_out_dir(dataset, get_run_date(kwargs))`. A data é o `data_interval_end` no fuso do Airflow (o momento do disparo manual ou o momento agendado), então refazer a mesma execução (clear) grava na mesma pasta.
+- **Gravação atômica:** para substituir um arquivo intermediário com segurança, grave com `with atomic_output(caminho) as tmp:` ([common/utils/medallion.py](common/utils/medallion.py)). O arquivo final só é trocado quando a gravação termina; uma falha no meio mantém o anterior. Usada no Siagas.
 - **Padrões de DAG** em [common/airflow/defaults.py](common/airflow/defaults.py): `start_date` fixo (`2026-01-01 UTC`), `catchup=False` e `max_active_runs=1` (`dag_defaults`), além do `default_args` das tasks (owner, 1 retry após 10 min, `execution_timeout` de 3 h por tentativa). O `dagArgs` dos YAMLs pode sobrescrever o `dag_defaults`.
 - **Falhas de dado ou de configuração** (tabela vazia, índice duplicado, valor fora do padrão) disparam `AirflowFailException`, que falha a task sem retry; não use `assert` (o Python o remove com `-O`). O retry fica para falhas transitórias.
 - **Imports pesados** (pandas, geopandas, shapely, pyarrow, drivers como oracledb e pymssql) ficam dentro das tasks e funções, nunca no topo de um módulo que as DAGs importam: o scheduler reimporta cada arquivo de DAG periodicamente. O teste `test_dag_parse_does_not_import_heavy_modules` garante isso.
@@ -169,6 +170,8 @@ python -m pytest tests
 | `test_dag_has_trigger_params` | Params `destination_connection` e `read_chunksize` |
 | `test_dag_is_serializable` | A DAG serializa (o scheduler e o webserver usam a versão serializada) |
 | [tests/test_identifiers.py](tests/test_identifiers.py) | Citação de nomes no Postgres e no Oracle; os nomes dos YAMLs atuais não mudam no SQL |
+| [tests/test_medallion_paths.py](tests/test_medallion_paths.py) | Partição do bronze pela data da execução (`get_run_date`): `data_interval_end`, fuso do Airflow |
+| [tests/test_siagas_idempotency.py](tests/test_siagas_idempotency.py) | Siagas: a reexecução substitui o arquivo do bronze, e uma falha na gravação mantém o anterior |
 | [tests/test_temp_cleanup.py](tests/test_temp_cleanup.py) | Limpeza de `GEOSGB_TEMP_DIR`: janela de retenção, silver, `dry_run`, layout desconhecido, links simbólicos e a Variable de retenção |
 | `test_dag_parse_does_not_import_heavy_modules` | O parse das DAGs não carrega pandas, geopandas, shapely, pyarrow etc. (lista em `HEAVY_MODULES`) |
 

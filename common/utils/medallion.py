@@ -1,6 +1,9 @@
 import logging
+import os
 import shutil
+import uuid
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -64,6 +67,27 @@ def get_silver_out_dir(dataset_name: str, parents: bool = True, exist_ok: bool =
         temp_dir.mkdir(parents=parents, exist_ok=exist_ok)
 
     return temp_dir
+
+
+@contextmanager
+def atomic_output(path):
+    """Grava um arquivo de forma atômica: entrega um caminho temporário na mesma pasta e, se o bloco terminar sem
+    erro, troca o arquivo final por ele (os.replace). Se der erro, apaga o temporário e mantém o arquivo anterior.
+
+    Quem lê o arquivo nunca vê uma gravação pela metade, e uma reexecução pode sobrescrever o resultado com segurança.
+
+        with atomic_output(out_file) as tmp:
+            df.to_parquet(tmp)
+    """
+    final = Path(path)
+    tmp = final.with_name(f".{final.name}.{uuid.uuid4().hex}.tmp")
+
+    try:
+        yield tmp
+        os.replace(tmp, final)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 # --- Limpeza de GEOSGB_TEMP_DIR (DAG maintenance/limpeza_temp.dag.py) ---

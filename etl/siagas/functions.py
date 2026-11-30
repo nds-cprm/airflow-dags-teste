@@ -7,7 +7,7 @@ from pathlib import Path
 from sgb.common.airflow.providers.sql.functions import read_sql_in_chunks
 from sgb.common.airflow.models import ETLConfig
 from sgb.common.airflow.settings import get_siagas_connection
-from sgb.common.utils.medallion import get_bronze_out_dir, get_run_date, get_silver_out_dir
+from sgb.common.utils.medallion import atomic_output, get_bronze_out_dir, get_run_date, get_silver_out_dir
 
 # geopandas, pandas e o MsSqlHook (que carrega o pymssql) são importados dentro das funções: este módulo é importado
 # pelo siagas.dag.py, e esses pacotes pesariam em cada parse da DAG.
@@ -87,14 +87,17 @@ def extract_data_from_siagas(etl: ETLConfig, **kwargs):
         crs="EPSG:4326", 
     )
 
-    if not out_main.exists():
-        geodata = gpd.GeoDataFrame(geodata, geometry=out_geometry)
-        geodata.to_parquet(out_main, index=True, write_covering_bbox=True)
+    geodata = gpd.GeoDataFrame(geodata, geometry=out_geometry)
 
-        log.info("Exportado para o formato GeoParquet!")
+    # Sempre grava os dados recém-lidos: uma reexecução (mesma pasta, ver get_run_date) substitui o arquivo.
+    # A gravação é atômica, então uma falha no meio mantém o arquivo anterior intacto.
+    if out_main.exists():
+        log.info("O arquivo %s já existe e será substituído", out_main)
 
-    else:
-        log.warning("Arquivo já existe, continuando")
+    with atomic_output(out_main) as tmp:
+        geodata.to_parquet(tmp, index=True, write_covering_bbox=True)
+
+    log.info("Exportado para o formato GeoParquet: %s", out_main)
 
     # df.info() escreve no buffer (por padrão, stdout) e retorna None: captura o texto para o log
     buffer = io.StringIO()

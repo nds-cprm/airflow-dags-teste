@@ -16,7 +16,7 @@ Nenhuma DAG tem agendamento (`schedule: null`): são disparadas manualmente.
 
 ```
 extract_bronze_table -> sanitize_survey_dataset ─┐
-                     -> sanitize_assay_dataset ──┼-> write_postgres
+                     -> sanitize_assay_dataset ──┼-> write_postgres -> refresh_matviews
                      -> sanitize_weight_dataset ─┘   (só mineralometria)
 ```
 
@@ -24,7 +24,8 @@ extract_bronze_table -> sanitize_survey_dataset ─┐
 2. **`sanitize_survey_dataset`**: monta o `GeoDataFrame` das amostras a partir das colunas de coordenadas (`geometryColumn`), converte `duplicata` para booleano e as colunas de `timestampColumn` para data (colunas ausentes na tabela são ignoradas). Amostras sem coordenada (geometria nula, vazia ou com x/y vazios) são descartadas, e o log da task registra quantas e os ObjectIDs; se nenhuma sobrar, a task falha. Grava na camada *silver*.
 3. **`sanitize_assay_dataset`**: transforma as colunas de análise em linhas (uma por amostra e analito), trata ausentes e normaliza os valores segundo as regras de cada tipo (ver [common/sanitize.py](common/sanitize.py) e [common/tasks/](common/tasks/)). Aborta se algum valor não seguir o padrão esperado. Grava na camada *silver*.
 4. **`sanitize_weight_dataset`** (só mineralometria): trata as colunas de pesagem (`weightColumns`) como numéricas.
-5. **`write_postgres`**: numa transação, executa `TRUNCATE ... CASCADE` na tabela de amostras e grava amostras, análises e pesagem. Resultados de análise e pesagem de amostras descartadas (sem coordenada) também são descartados, com aviso no log. Em seguida, em outra transação, atualiza as *materialized views* de `matViews` (`REFRESH`, `REINDEX` e `ANALYZE`).
+5. **`write_postgres`**: numa transação, executa `TRUNCATE ... CASCADE` na tabela de amostras e grava amostras, análises e pesagem. Resultados de análise e pesagem de amostras descartadas (sem coordenada) também são descartados, com aviso no log.
+6. **`refresh_matviews`**: atualiza as *materialized views* de `matViews`, na ordem do YAML (as dependentes por último), numa única transação: `REFRESH MATERIALIZED VIEW` seguido de `ANALYZE` em cada uma, sem workers paralelos (`SET LOCAL max_parallel_workers_per_gather = 0`). Um nome sem schema usa `public`. Por ser uma task separada, uma falha aqui é repetida sozinha, sem refazer o `TRUNCATE` e a carga. Sem `matViews`, a task fica como *skipped*.
 
 A carga é **total** (truncate + insert), não incremental.
 

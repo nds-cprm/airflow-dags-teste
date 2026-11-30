@@ -7,7 +7,7 @@ from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.etl.geoquimica.common.models import GeoquimicaETLConfig
 from sgb.etl.geoquimica.common.tasks.common import extract_bronze_table, sanitize_survey_dataset
 from sgb.etl.geoquimica.common.tasks.analise_mineralometrica import sanitize_weight_dataset, sanitize_assay_dataset
-from sgb.etl.geoquimica.common.tasks.load import write_postgres
+from sgb.etl.geoquimica.common.tasks.load import refresh_matviews, write_postgres
 
 
 etl_conf = GeoquimicaETLConfig.from_yaml(Path(__file__).parent.joinpath("inputs/dgm/analise_mineralometrica.yaml"))
@@ -43,7 +43,7 @@ def analise_mineralometrica_etl():
     assay_sanitized = sanitize_assay_dataset(results["dataset"], results["assay_cols"], etl_conf)
     
     # write data
-    write_postgres(survey_sanitized, etl=etl_conf, assay_file=assay_sanitized, weight_file=weight_sanitized)
+    write_postgres(survey_sanitized, etl=etl_conf, assay_file=assay_sanitized, weight_file=weight_sanitized) >> refresh_matviews(etl_conf)
 
     
 _dag = analise_mineralometrica_etl()

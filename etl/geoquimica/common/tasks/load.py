@@ -101,21 +101,41 @@ def write_postgres(survey_file, assay_file, etl: GeoquimicaETLConfig, weight_fil
                     )
                 )
 
-        # Refresh MatView ()
+    log.info("Carga concluída em %s.%s", etl.destination.schema, etl.destination.surveyTable.name)
+
+
+@task()
+def refresh_matviews(etl: GeoquimicaETLConfig, **kwargs):
+    """Atualiza as materialized views de destination.matViews, depois da carga (write_postgres).
+
+    Fica numa task separada para que uma falha aqui seja repetida sozinha, sem refazer o TRUNCATE e a carga.
+    As views são atualizadas na ordem do YAML (as dependentes por último), todas numa transação: ou todas ficam
+    atualizadas, ou nenhuma. Sem matViews no YAML, a task é marcada como skipped.
+    """
+    from airflow.exceptions import AirflowSkipException
+    from sqlalchemy import text
+
+    matviews = list(etl.destination.matViews or ())
+
+    if not matviews:
+        raise AirflowSkipException("Nenhuma materialized view em destination.matViews")
+
+    hook = PostgresHook(postgres_conn_id=etl.destination.get_connection_name())
+
+    with hook.get_sqlalchemy_engine().connect() as conn:
         with conn.begin():
-            log.info("Atualizando MatViews...")
-            
-            for item in etl.destination.matViews or ():
-                try:
-                    schema, matview = item.split(".")
-                except:
-                    schema = "public"
-                    matview = item
-                
-                conn.execute(text("SET max_parallel_workers_per_gather = 0;"))
-                conn.execute(text(f'REFRESH MATERIALIZED VIEW {schema}.{matview};'))            
-                conn.execute(text("RESET max_parallel_workers_per_gather;"))
-                conn.execute(text(f"REINDEX TABLE {schema}.{matview};"))            
-                conn.execute(text(f"ANALYZE {schema}.{matview};"))
-            
-        log.info("Finalizado!")
+            # Sem workers paralelos no REFRESH. SET LOCAL vale só até o fim desta transação (dispensa o RESET)
+            conn.execute(text("SET LOCAL max_parallel_workers_per_gather = 0;"))
+
+            for item in matviews:
+                # "schema.view" ou só "view" (schema public)
+                schema, _, matview = item.rpartition(".")
+                qualified_name = f"{schema or 'public'}.{matview}"
+
+                log.info("Atualizando a materialized view %s...", qualified_name)
+                # O REFRESH (sem CONCURRENTLY) reescreve a view e reconstrói os índices: não precisa de REINDEX.
+                # As estatísticas não são atualizadas por ele, por isso o ANALYZE.
+                conn.execute(text(f"REFRESH MATERIALIZED VIEW {qualified_name};"))
+                conn.execute(text(f"ANALYZE {qualified_name};"))
+
+    log.info("%s materialized views atualizadas", len(matviews))

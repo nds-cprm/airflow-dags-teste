@@ -7,7 +7,7 @@ from pathlib import Path
 from sgb.common.airflow.defaults import dag_defaults, default_args
 from sgb.etl.geoquimica.common.models import GeoquimicaETLConfig
 from sgb.etl.geoquimica.common.tasks.common import extract_bronze_table, sanitize_survey_dataset
-from sgb.etl.geoquimica.common.tasks.load import write_postgres
+from sgb.etl.geoquimica.common.tasks.load import refresh_matviews, write_postgres
 from sgb.etl.geoquimica.common.tasks.analise_quimica import sanitize_assay_dataset
 
 
@@ -35,7 +35,7 @@ for file_path in sorted(Path(__file__).parent.glob('inputs/*/analise_quimica_*.y
         results = extract_bronze_table(etl_conf)
         survey_sanitized = sanitize_survey_dataset(results["dataset"], results["survey_cols"], etl_conf)
         assay_sanitized = sanitize_assay_dataset(results["dataset"], results["assay_cols"], etl_conf)
-        write_postgres(survey_sanitized, assay_sanitized, etl_conf)
+        write_postgres(survey_sanitized, assay_sanitized, etl_conf) >> refresh_matviews(etl_conf)
 
         
     _dag = analise_quimica_etl()
